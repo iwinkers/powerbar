@@ -1,0 +1,7 @@
+.DS_Store
+*.app/
+*.bin
+*.o
+*.dmg
+.build/
+icon_backup/

@@ -1,0 +1,2775 @@
+import Cocoa
+import SwiftUI
+import Combine
+import ServiceManagement
+import IOKit
+
+// MARK: - SMC 读取（整机功耗，无需管理员权限）
+
+final class SMCReader {
+    private var conn: io_connect_t = 0
+    private var service: io_service_t = 0
+    private(set) var isOpen = false
+
+    init() {
+        service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
+        guard service != 0 else { return }
+        let kr = IOServiceOpen(service, mach_task_self_, 0, &conn)
+        isOpen = (kr == kIOReturnSuccess)
+    }
+
+    deinit {
+        if isOpen { IOServiceClose(conn) }
+        if service != 0 { IOObjectRelease(service) }
+    }
+
+    private func keyCode(_ key: String) -> UInt32 {
+        var value: UInt32 = 0
+        for byte in Array(key.utf8).prefix(4) {
+            value = (value << 8) | UInt32(byte)
+        }
+        return value
+    }
+
+    func read(_ key: String) -> (size: UInt32, type: UInt32, bytes: [UInt8])? {
+        guard isOpen else { return nil }
+
+        var input = [UInt8](repeating: 0, count: 80)
+        var output = [UInt8](repeating: 0, count: 80)
+        let code = keyCode(key)
+
+        // key @0
+        input.replaceSubrange(0..<4, with: withUnsafeBytes(of: code) { Array($0) })
+        // data8 @42 = kSMCGetKeyInfo (9)
+        input[42] = 9
+
+        var outSize = 80
+        let kr1: kern_return_t = input.withUnsafeBytes { inPtr in
+            output.withUnsafeMutableBytes { outPtr -> kern_return_t in
+                IOConnectCallStructMethod(conn, 2, inPtr.baseAddress, 80, outPtr.baseAddress, &outSize)
+            }
+        }
+        guard kr1 == kIOReturnSuccess else { return nil }
+
+        let dataSize = UInt32(output[28]) | (UInt32(output[29]) << 8) | (UInt32(output[30]) << 16) | (UInt32(output[31]) << 24)
+        let dataType = UInt32(output[32]) | (UInt32(output[33]) << 8) | (UInt32(output[34]) << 16) | (UInt32(output[35]) << 24)
+        guard dataSize > 0, dataSize <= 32 else { return nil }
+
+        // 第二次调用读取字节
+        var in2 = [UInt8](repeating: 0, count: 80)
+        var out2 = [UInt8](repeating: 0, count: 80)
+        in2.replaceSubrange(0..<4, with: withUnsafeBytes(of: code) { Array($0) })
+        in2[42] = 5 // kSMCReadBytes
+        in2.replaceSubrange(28..<32, with: withUnsafeBytes(of: dataSize) { Array($0) })
+        out2.replaceSubrange(28..<32, with: withUnsafeBytes(of: dataSize) { Array($0) })
+
+        var outSize2 = 80
+        let kr2: kern_return_t = in2.withUnsafeBytes { inPtr in
+            out2.withUnsafeMutableBytes { outPtr -> kern_return_t in
+                IOConnectCallStructMethod(conn, 2, inPtr.baseAddress, 80, outPtr.baseAddress, &outSize2)
+            }
+        }
+        guard kr2 == kIOReturnSuccess else { return nil }
+
+        let bytes = Array(out2[48..<(48 + Int(dataSize))])
+        return (dataSize, dataType, bytes)
+    }
+
+    /// 'flt ' 类型：小端 IEEE754 单精度
+    func readFloat(_ key: String) -> Float? {
+        guard let r = read(key), r.size == 4 else { return nil }
+        let bits = UInt32(r.bytes[0]) | (UInt32(r.bytes[1]) << 8) | (UInt32(r.bytes[2]) << 16) | (UInt32(r.bytes[3]) << 24)
+        let value = Float(bitPattern: bits)
+        guard value.isFinite else { return nil }
+        return value
+    }
+}
+
+// MARK: - 备用数据源（电池遥测 / 电池放电）
+
+enum PowerProbe {
+
+    /// AppleSmartBattery 的 PowerTelemetryData，SystemPowerIn 单位为毫瓦
+    static func batteryTelemetryWatts() -> Double? {
+        let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard svc != 0 else { return nil }
+        defer { IOObjectRelease(svc) }
+
+        guard let prop = IORegistryEntryCreateCFProperty(svc, "PowerTelemetryData" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] else { return nil }
+
+        if let num = prop["SystemPowerIn"] as? NSNumber, num.doubleValue > 0 {
+            return num.doubleValue / 1000.0
+        }
+        if let num = prop["BatteryPower"] as? NSNumber, num.doubleValue > 0 {
+            return num.doubleValue / 1000.0
+        }
+        return nil
+    }
+
+    /// 笔记本电池放电功率（mV × mA）
+    static func batteryDischargeWatts() -> Double? {
+        let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard svc != 0 else { return nil }
+        defer { IOObjectRelease(svc) }
+
+        func intProp(_ key: String) -> Double? {
+            guard let num = IORegistryEntryCreateCFProperty(svc, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber else { return nil }
+            return num.doubleValue
+        }
+
+        guard let volt = intProp("Voltage"), let amp = intProp("Amperage"), volt > 0, amp != 0 else { return nil }
+        let watts = abs(volt * amp) / 1_000_000.0
+        return watts > 0.1 ? watts : nil
+    }
+}
+
+// MARK: - CPU / 内存
+
+enum SystemProbe {
+    private static var lastTicks: [UInt64] = []
+
+    /// 与上次采样对比得到的 CPU 占用（0~1）；首次调用没有基线时返回 fallback
+    static func cpuLoad(fallback: Double) -> Double {
+        var info = host_cpu_load_info()
+        // HOST_CPU_LOAD_INFO = 3（mach/host_info.h），计数为结构体整数个数
+        var count = host_flavor_t(MemoryLayout<host_cpu_load_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { raw in
+                host_statistics(mach_host_self(), 3, raw, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return fallback }
+
+        let ticks = [UInt64(info.cpu_ticks.0), UInt64(info.cpu_ticks.1),
+                     UInt64(info.cpu_ticks.2), UInt64(info.cpu_ticks.3)]
+        let previous = lastTicks
+        lastTicks = ticks
+        guard previous.count == 4 else { return fallback }
+
+        // tick 计数器是 32 位，按 32 位取差避免回绕
+        let deltas = zip(ticks, previous).map { Int64(($0 - $1) & 0xFFFF_FFFF) }
+        let total = deltas.reduce(0, +)
+        guard total > 0 else { return fallback }
+        let idle = deltas[2]
+        return min(1, max(0, 1 - Double(idle) / Double(total)))
+    }
+
+    /// 内存占用：应用内存（internal）+ 有线内存 + 压缩内存，口径接近活动监视器的“已使用内存”
+    static func memory() -> (used: UInt64, total: UInt64) {
+        let total = ProcessInfo.processInfo.physicalMemory
+        var stats = vm_statistics64()
+        // HOST_VM_INFO64 = 4（mach/host_info.h）
+        var count = host_flavor_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &stats) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { raw in
+                host_statistics64(mach_host_self(), 4, raw, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return (0, total) }
+        let page = UInt64(getpagesize())
+        let used = (UInt64(stats.internal_page_count)
+                    + UInt64(stats.wire_count)
+                    + UInt64(stats.compressor_page_count)) * page
+        return (min(used, total), total)
+    }
+
+    /// 网络速率（字节/秒）：C 侧记录每块 en* 网卡的 32 位计数器，按位取差后除以真实间隔
+    static func networkRate() -> (up: Double, down: Double) {
+        var up = 0.0
+        var down = 0.0
+        pb_net_rate(&up, &down)
+        return (max(0, up), max(0, down))
+    }
+}
+
+// MARK: - 显示精度
+
+enum DisplayPrecision: String {
+    case oneDecimal
+    case integer
+
+    var numberFormat: String { self == .integer ? "%.0f" : "%.1f" }
+    var title: String { self == .integer ? "个位数" : "一位小数" }
+}
+
+// MARK: - 硬盘
+
+struct DiskSMART: Equatable {
+    let criticalWarning: UInt8
+    let temperatureC: Int
+    let healthPercent: Int
+    let availableSpare: Int
+    let powerCycles: UInt64
+    let powerOnHours: UInt64
+    let unsafeShutdowns: UInt64
+    let lifetimeRead: UInt64        // 出厂至今累计读取
+    let lifetimeWritten: UInt64     // 出厂至今累计写入
+
+    /// NVMe 关键警告位，0 表示无
+    var warningText: String {
+        guard criticalWarning != 0 else { return "无" }
+        var parts: [String] = []
+        if criticalWarning & 0x01 != 0 { parts.append("备用空间低") }
+        if criticalWarning & 0x02 != 0 { parts.append("温度超限") }
+        if criticalWarning & 0x04 != 0 { parts.append("可靠性下降") }
+        if criticalWarning & 0x08 != 0 { parts.append("已转只读") }
+        if criticalWarning & 0x10 != 0 { parts.append("备份设备异常") }
+        if parts.isEmpty { parts.append(String(format: "0x%02X", criticalWarning)) }
+        return parts.joined(separator: "、")
+    }
+}
+
+struct DiskInfo: Identifiable, Equatable {
+    let id: String          // 卷路径，天然唯一
+    let name: String        // 卷名
+    let total: Int64
+    let free: Int64
+    let isInternal: Bool
+    let bsdName: String     // 例如 disk3s1s1
+
+    var readTotal: UInt64 = 0        // 本次开机累计
+    var writeTotal: UInt64 = 0
+    var readSpeed: Double = -1       // 字节/秒，-1 表示尚无基线
+    var writeSpeed: Double = -1
+    var smart: DiskSMART?
+
+    var freeRatio: Double {
+        total > 0 ? min(max(Double(free) / Double(total), 0), 1) : 0
+    }
+    var usedRatio: Double { 1 - freeRatio }
+    var freeText: String { DiskProbe.format(free) }
+    var totalText: String { DiskProbe.format(total) }
+}
+
+enum DiskProbe {
+    private static let keys: Set<URLResourceKey> = [
+        .volumeNameKey,
+        .volumeTotalCapacityKey,
+        .volumeAvailableCapacityForImportantUsageKey,
+        .volumeAvailableCapacityKey,
+        .volumeIsInternalKey,
+        .volumeIsLocalKey,
+        .volumeIsBrowsableKey,
+        .volumeIsReadOnlyKey
+    ]
+
+    /// 枚举本机所有“用户可见”的磁盘：内置盘 + 已挂载的外置盘。
+    /// 会自然排除磁盘映像（DMG）、Recovery 分区、隐藏的系统卷和网络卷。
+    static func disks() -> [DiskInfo] {
+        guard let urls = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: Array(keys),
+            options: [.skipHiddenVolumes]) else { return [] }
+
+        var result: [DiskInfo] = []
+        for url in urls {
+            guard let values = try? url.resourceValues(forKeys: keys) else { continue }
+            guard values.volumeIsLocal == true, values.volumeIsBrowsable == true else { continue }
+            guard let total = values.volumeTotalCapacity, total > 0 else { continue }
+            // 只读的挂载卷基本是 DMG / 安装镜像，不计入
+            if values.volumeIsReadOnly == true, url.path != "/" { continue }
+
+            let free64 = values.volumeAvailableCapacityForImportantUsage
+                ?? Int64(values.volumeAvailableCapacity ?? 0)
+            let name = values.volumeName ?? url.lastPathComponent
+            let internalDisk = values.volumeIsInternal == true || url.path == "/"
+
+            result.append(DiskInfo(id: url.path,
+                                   name: name,
+                                   total: Int64(total),
+                                   free: max(0, free64),
+                                   isInternal: internalDisk,
+                                   bsdName: bsdName(path: url.path)))
+        }
+
+        result.sort { lhs, rhs in
+            if lhs.isInternal != rhs.isInternal { return lhs.isInternal }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+        return result
+    }
+
+    /// 挂载路径 → BSD 设备名（realpath 之后取 mount-from）
+    static func bsdName(path: String) -> String {
+        var info = statfs()
+        let real = path.isEmpty ? "/" : path
+        guard statfs(real, &info) == 0 else { return "" }
+        let device = withUnsafePointer(to: &info.f_mntfromname) { ptr in
+            ptr.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) }
+        }
+        return device.hasPrefix("/dev/") ? String(device.dropFirst(5)) : ""
+    }
+
+    /// 一块物理盘的读写计数与 SMART 详情
+    static func snapshot(bsd: String) -> (read: UInt64, write: UInt64, smart: DiskSMART?) {
+        guard !bsd.isEmpty else { return (0, 0, nil) }
+        var raw = PBDiskInfo()
+        guard pb_disk_info(bsd, &raw) == 0 else { return (0, 0, nil) }
+        let smart: DiskSMART? = raw.hasSMART != 0 ? DiskSMART(
+            criticalWarning: raw.criticalWarning,
+            temperatureC: Int(raw.temperatureKelvin) - 273,
+            healthPercent: max(0, min(100, 100 - Int(raw.percentageUsed))),
+            availableSpare: Int(raw.availableSpare),
+            powerCycles: raw.powerCycles,
+            powerOnHours: raw.powerOnHours,
+            unsafeShutdowns: raw.unsafeShutdowns,
+            lifetimeRead: raw.dataReadBytes,
+            lifetimeWritten: raw.dataWrittenBytes
+        ) : nil
+        return (raw.bytesRead, raw.bytesWritten, smart)
+    }
+
+    /// 按“已占用比例”分级配色：<75% 绿、75%~90% 橙、≥90% 红
+    static func levelColor(usedRatio: Double) -> NSColor {
+        if usedRatio >= 0.90 { return .systemRed }
+        if usedRatio >= 0.75 { return .systemOrange }
+        return .systemGreen
+    }
+
+    static func format(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = bytes >= 1_000_000_000 ? .useGB : .useMB
+        formatter.countStyle = .decimal
+        formatter.includesUnit = true
+        formatter.isAdaptive = false
+        return formatter.string(fromByteCount: bytes)
+    }
+
+    /// 大容量（TB / GB / MB 自适应）
+    static func memoryString(_ bytes: UInt64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .binary
+        formatter.isAdaptive = false
+        formatter.allowedUnits = bytes >= 1_099_511_627_776 ? .useTB : .useGB
+        return formatter.string(fromByteCount: Int64(min(bytes, UInt64(Int64.max))))
+    }
+
+    static func size(_ bytes: UInt64) -> String {
+        let value = Int64(min(bytes, UInt64(Int64.max)))
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .decimal
+        formatter.includesUnit = true
+        formatter.isAdaptive = false
+        if value >= 1_000_000_000_000 {
+            formatter.allowedUnits = .useTB
+        } else if value >= 1_000_000_000 {
+            formatter.allowedUnits = .useGB
+        } else {
+            formatter.allowedUnits = .useMB
+        }
+        return formatter.string(fromByteCount: value)
+    }
+
+    /// 读写速度
+    static func speed(_ bytesPerSecond: Double) -> String {
+        if bytesPerSecond < 0 { return "—" }
+        if bytesPerSecond < 1024 { return String(format: "%.0f B/s", bytesPerSecond) }
+        if bytesPerSecond < 1_048_576 { return String(format: "%.0f KB/s", bytesPerSecond / 1024) }
+        if bytesPerSecond < 1_073_741_824 { return String(format: "%.1f MB/s", bytesPerSecond / 1_048_576) }
+        return String(format: "%.2f GB/s", bytesPerSecond / 1_073_741_824)
+    }
+
+    static func number(_ value: UInt64) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+}
+
+// MARK: - 数据模型
+
+final class PowerModel: ObservableObject {
+    @Published var watts: Double = 0
+    @Published var samples: [Double] = []
+    @Published var todayWh: Double = 0
+    @Published var sourceLabel: String = "正在读取…"
+    @Published var updatedAt: Date = Date()
+    @Published var disks: [DiskInfo] = []
+    @Published var cpuUsage: Double = -1
+    @Published var memoryUsed: UInt64 = 0
+    @Published var memoryTotal: UInt64 = ProcessInfo.processInfo.physicalMemory
+    @Published var netUp: Double = 0        // 上传，字节/秒
+    @Published var netDown: Double = 0      // 下载，字节/秒
+
+    var memoryUsage: Double {
+        memoryTotal > 0 ? min(1, Double(memoryUsed) / Double(memoryTotal)) : 0
+    }
+    var cpuPercentText: String {
+        cpuUsage < 0 ? "—" : String(format: "%.0f%%", cpuUsage * 100)
+    }
+    /// 网络速率文本：统一 MB/s，精确到个位数（不显示小数）
+    func netText(_ bytesPerSec: Double) -> String {
+        let mb = bytesPerSec / 1_048_576
+        return String(format: "%.0f MB/s", mb)
+    }
+    /// 功耗刷新间隔的文案，跟随右键里的刷新频率设置
+    var intervalLabel: String {
+        switch Int(interval) {
+        case 1: return "每秒"
+        case 30: return "每 30 秒"
+        case 60: return "每 1 分钟"
+        default: return "每 10 秒"
+        }
+    }
+
+    var netUpText: String { netText(netUp) }
+    var netDownText: String { netText(netDown) }
+
+    var memoryText: String {
+        DiskProbe.memoryString(memoryUsed) + " / " + DiskProbe.memoryString(memoryTotal)
+            + " · " + String(format: "%.0f%%", memoryUsage * 100)
+    }
+
+    @Published var powerSourceText: String = "市电"
+    @Published var chargeWatts: Double? = nil
+
+    @Published var ports: [PortItem] = []
+    private var portScanAt: Date?
+
+    /// 接口每天只扫一次，启动时若有缓存也直接复用，避免频繁调用 system_profiler
+    func refreshPortsIfNeeded(force: Bool = false) {
+        if !force, let t = portScanAt, Date().timeIntervalSince(t) < 86_400 { return }
+        portScanAt = Date()
+        let external = disks.filter { !$0.isInternal }.map { $0.name }
+        PortProbe.scan(externalDisks: external) { [weak self] items in
+            self?.ports = items
+        }
+    }
+
+    private var netTimer: Timer?
+    var onTick: ((Double) -> Void)?
+    var interval: TimeInterval = 10.0 {
+        didSet { restart() }
+    }
+
+    var precision: DisplayPrecision = .oneDecimal {
+        didSet {
+            UserDefaults.standard.set(precision.rawValue, forKey: "displayPrecision")
+            onTick?(watts)
+        }
+    }
+
+    /// 液态玻璃强度：0 接近透明底，1 为默认玻璃质感，持久化到本机
+    @Published var glassStrength: Double = 1.0 {
+        didSet {
+            UserDefaults.standard.set(glassStrength, forKey: "glassStrength")
+        }
+    }
+
+    func format(_ value: Double) -> String {
+        String(format: precision.numberFormat, value) + " W"
+    }
+
+    /// 菜单栏用：用数字等宽的“figure space”把数值补成定长，
+    /// 保证一位数 / 两位数 / 三位数时文本总宽一致，W 的位置不跳动
+    func menuBarText(_ value: Double) -> String {
+        let number = String(format: precision.numberFormat, value)
+        let targetLength = precision == .integer ? 3 : 5
+        let pad = String(repeating: "\u{2007}", count: max(0, targetLength - number.count))
+        var prefix = ""
+        // 充电功率排在实时功率左边；市电（无充电）时整块不显示
+        if let charge = chargeWatts {
+            prefix = String(format: precision.numberFormat, charge) + " W   "
+        }
+        return prefix + pad + number + " W"
+    }
+
+    func numberText(_ value: Double) -> String {
+        String(format: precision.numberFormat, value)
+    }
+
+    private let smc = SMCReader()
+    private var timer: Timer?
+    private var diskTimer: Timer?
+    private var statsTimer: Timer?
+    private var lastSample: Date?
+    private let maxSamples = 180
+    private let defaults = UserDefaults.standard
+
+    init() {
+        let stored = UserDefaults.standard.double(forKey: "refreshInterval")
+        if stored >= 0.5 && stored <= 120 { interval = stored }
+        if let raw = UserDefaults.standard.string(forKey: "displayPrecision"),
+           let p = DisplayPrecision(rawValue: raw) { precision = p }
+        if let storedG = UserDefaults.standard.object(forKey: "glassStrength") as? Double,
+           storedG >= 0 && storedG <= 1 {
+            glassStrength = storedG
+        }
+        loadTodayEnergy()
+        refreshSource()
+        refreshDisks()
+        refreshSystemStats()
+        sample()
+        restart()
+        startDiskTimer()
+        startStatsTimer()
+        startNetTimer()
+        refreshPortsIfNeeded()
+        // 启动后 5 秒补采一次，让读写速度不必等到第一次 60 秒刷新才有数值
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+            self?.refreshDisks()
+            self?.refreshSystemStats()
+            if let watts = self?.watts { self?.onTick?(watts) }
+        }
+    }
+
+    private var diskBaseline: [String: (read: UInt64, write: UInt64, at: Date)] = [:]
+
+    func refreshDisks() {
+        let now = Date()
+        var current = DiskProbe.disks()
+        for index in current.indices {
+            let snapshot = DiskProbe.snapshot(bsd: current[index].bsdName)
+            current[index].readTotal = snapshot.read
+            current[index].writeTotal = snapshot.write
+            current[index].smart = snapshot.smart
+            if let base = diskBaseline[current[index].id] {
+                let elapsed = now.timeIntervalSince(base.at)
+                if elapsed >= 1 {
+                    current[index].readSpeed = Double(snapshot.read &- base.read) / elapsed
+                    current[index].writeSpeed = Double(snapshot.write &- base.write) / elapsed
+                }
+            }
+            diskBaseline[current[index].id] = (snapshot.read, snapshot.write, now)
+        }
+        disks = current
+    }
+
+    /// CPU / 内存占用，与硬盘同为每 1 分钟刷新
+    func refreshSystemStats() {
+        cpuUsage = SystemProbe.cpuLoad(fallback: cpuUsage)
+        let memory = SystemProbe.memory()
+        memoryUsed = memory.used
+        memoryTotal = memory.total
+    }
+
+    /// 网络速率每 10 秒刷新一次：拿到的是这 10 秒的平均流量
+    private func startNetTimer() {
+        netTimer?.invalidate()
+        netTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            let net = SystemProbe.networkRate()
+            // 只有显示文本真的变了才发布 / 重绘，空闲时 0.0 MB/s 不会每秒重画菜单栏
+            let upText = self.netText(net.up)
+            let downText = self.netText(net.down)
+            var changed = false
+            if upText != self.netUpText {
+                self.netUp = net.up
+                changed = true
+            }
+            if downText != self.netDownText {
+                self.netDown = net.down
+                changed = true
+            }
+            if changed { self.onTick?(self.watts) }
+        }
+        netTimer?.tolerance = 1.0
+        RunLoop.main.add(netTimer!, forMode: .common)   // 打开面板时也不停
+    }
+
+    /// 硬盘容量与读写统计每 10 分钟刷新一次
+    private func startDiskTimer() {
+        diskTimer?.invalidate()
+        diskTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.refreshDisks()
+            self.onTick?(self.watts)   // 触发菜单栏重绘
+        }
+        RunLoop.main.add(diskTimer!, forMode: .common)
+    }
+
+    /// CPU / 内存每分钟刷新一次
+    private func startStatsTimer() {
+        statsTimer?.invalidate()
+        statsTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.refreshSystemStats()
+            self.onTick?(self.watts)
+        }
+        RunLoop.main.add(statsTimer!, forMode: .common)
+    }
+
+    /// 息屏（显示器休眠）时停掉所有定时器，唤醒后再恢复，减少无谓唤醒
+    func pauseTimers() {
+        timer?.invalidate(); timer = nil
+        netTimer?.invalidate(); netTimer = nil
+        diskTimer?.invalidate(); diskTimer = nil
+        statsTimer?.invalidate(); statsTimer = nil
+    }
+
+    func resumeTimers() {
+        restart()
+        startNetTimer()
+        startDiskTimer()
+        startStatsTimer()
+        sample()
+    }
+
+    private func refreshSource() {
+        if smc.isOpen, smc.readFloat("PSTR") != nil {
+            sourceLabel = "SMC 整机功耗传感器"
+        } else if PowerProbe.batteryTelemetryWatts() != nil {
+            sourceLabel = "电池电源遥测"
+        } else if PowerProbe.batteryDischargeWatts() != nil {
+            sourceLabel = "电池放电功率"
+        } else {
+            sourceLabel = "无法读取"
+        }
+    }
+
+    func restart() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            self?.sample()
+        }
+        timer?.tolerance = min(1.0, interval * 0.1)
+    }
+
+    func sample() {
+        guard let reading = readNow() else {
+            sourceLabel = "无法读取功耗"
+            return
+        }
+
+        watts = reading.value
+        if !reading.source.isEmpty { sourceLabel = reading.source }
+
+        // 电源状态跟随功耗采样刷新（默认 10 秒一次）
+        let source = PowerSourceProbe.read()
+        powerSourceText = source.text
+        chargeWatts = source.chargingWatts
+
+        samples.append(reading.value)
+        if samples.count > maxSamples { samples.removeFirst(samples.count - maxSamples) }
+
+        // 累计电量（按两次采样间隔积分）
+        let now = Date()
+        if let last = lastSample {
+            let dt = now.timeIntervalSince(last)
+            if dt > 0, dt < 30 { todayWh += reading.value * dt / 3600.0 }
+        }
+        lastSample = now
+        saveTodayEnergy()
+
+        updatedAt = now
+        onTick?(reading.value)
+    }
+
+    private func readNow() -> (value: Double, source: String)? {
+        if let p = smc.readFloat("PSTR"), p > 0.05, p < 3000 {
+            return (Double(p), "SMC 整机功耗传感器")
+        }
+        if let p = PowerProbe.batteryTelemetryWatts(), p > 0.05, p < 3000 {
+            return (p, "电池电源遥测")
+        }
+        if let p = PowerProbe.batteryDischargeWatts(), p > 0.05, p < 3000 {
+            return (p, "电池放电功率")
+        }
+        return nil
+    }
+
+    /// 最近一分钟窗口（按采样间隔换算条数）
+    var averageWatts: Double {
+        guard !samples.isEmpty else { return 0 }
+        let count = max(1, Int((60.0 / interval).rounded()))
+        let tail = samples.suffix(count)
+        return tail.reduce(0, +) / Double(tail.count)
+    }
+
+    var peakWatts: Double { samples.max() ?? 0 }
+    var minWatts: Double { samples.min() ?? 0 }
+
+    // MARK: 今日电量持久化
+
+    private var energyKey: String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return "energy." + f.string(from: Date())
+    }
+
+    private func loadTodayEnergy() {
+        todayWh = defaults.double(forKey: energyKey)
+    }
+
+    private func saveTodayEnergy() {
+        defaults.set(todayWh, forKey: energyKey)
+    }
+
+    static func whText(_ wh: Double) -> String {
+        if wh >= 1000 {
+            return String(format: "%.2f kWh", wh / 1000)
+        }
+        return String(format: "%.0f Wh", wh)
+    }
+
+    var todayWhText: String { Self.whText(todayWh) }
+
+    /// 本月累计：把 energy.yyyy-MM-dd 里属于当前月份的记录加起来
+    var monthWh: Double {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM"
+        let prefix = "energy." + f.string(from: Date())
+        var sum = 0.0
+        for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            sum += defaults.double(forKey: key)
+        }
+        return sum
+    }
+
+    var monthWhText: String { Self.whText(monthWh) }
+
+    /// 历史用电：按月份汇总，最近的在前
+    func energyHistory(limit: Int = 6) -> [(month: String, wh: Double)] {
+        var byMonth: [String: Double] = [:]
+        for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix("energy.") {
+            let date = key.replacingOccurrences(of: "energy.", with: "")
+            guard date.count == 10 else { continue }
+            let month = String(date.prefix(7))
+            byMonth[month, default: 0] += defaults.double(forKey: key)
+        }
+        return byMonth.sorted { $0.key > $1.key }.prefix(limit).map { (month: $0.key, wh: $0.value) }
+    }
+}
+
+// MARK: - 电源（充电功率 / 市电）
+
+struct PowerSourceInfo {
+    let text: String
+    let chargingWatts: Double?
+}
+
+enum PowerSourceProbe {
+    /// 有电池：显示实时充电功率与电量；无电池（如 Mac mini）：显示「市电」
+    static func read() -> PowerSourceInfo {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault,
+                                                  IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return PowerSourceInfo(text: "市电", chargingWatts: nil) }
+        defer { IOObjectRelease(service) }
+
+        func number(_ key: String) -> Int {
+            guard let value = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? NSNumber else { return 0 }
+            return value.intValue
+        }
+
+        let maxCapacity = number("MaxCapacity")
+        guard maxCapacity > 0 else { return PowerSourceInfo(text: "市电", chargingWatts: nil) }   // 无电池的机型
+
+        let current = number("CurrentCapacity")
+        let percent = max(0, min(100, Int(round(Double(current) / Double(maxCapacity) * 100))))
+        let external = number("ExternalConnected") != 0
+        let voltage = number("Voltage")      // mV
+        let amperage = number("Amperage")    // mA，充电为正
+
+        // 电流符号在不同机型上不一致，统一取绝对值；Amperage 为 0 时退回瞬时电流
+        var amps = amperage
+        if amps == 0 { amps = number("InstantAmperage") }
+        let watts = abs(Double(voltage) / 1000.0 * Double(amps) / 1000.0)
+
+        if external {
+            // 接了外接电源就一直给出充电功率（电池充满、旁路供电时为 0 W）
+            if watts >= 0.5 {
+                return PowerSourceInfo(text: String(format: "充电 %d W", Int(round(watts))),
+                                       chargingWatts: watts)
+            }
+            let full = number("FullyCharged") != 0 || percent >= 100
+            return PowerSourceInfo(text: full ? "外接电源 · 已充满" : "外接电源",
+                                   chargingWatts: 0)
+        }
+        return PowerSourceInfo(text: "电池供电", chargingWatts: nil)
+    }
+}
+
+// MARK: - 接口与设备
+
+struct PortItem: Identifiable {
+    let id = UUID()
+    let icon: String
+    let title: String
+    let detail: String
+    let active: Bool
+}
+
+enum PortProbe {
+    /// 通过 system_profiler 读雷雳 / USB / 显示器，再补上有线网口与外置存储
+    static func scan(externalDisks: [String], completion: @escaping ([PortItem]) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            var items: [PortItem] = []
+
+            let profiler = runProfiler()
+            if let root = profiler {
+                items.append(contentsOf: thunderboltItems(root))
+            }
+
+            let usbRows = usbItems(externalDisks: externalDisks)
+            items.append(contentsOf: usbRows)
+
+            if let root = profiler {
+                items.append(contentsOf: displayItems(root))
+                items.append(contentsOf: printerItems(root))
+            }
+
+            if let row = networkRow() {
+                items.append(row)
+            }
+            // USB 硬盘盒已经占了一行，就不再单独重复列「外置存储」
+            if !usbRows.contains(where: { $0.title == "移动硬盘盒" }) {
+                for name in externalDisks {
+                    items.append(PortItem(icon: "externaldrive",
+                                          title: "外置存储",
+                                          detail: name,
+                                          active: true))
+                }
+            }
+            DispatchQueue.main.async { completion(items) }
+        }
+    }
+
+    private static func runProfiler() -> [String: Any]? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+        process.arguments = ["-json", "SPThunderboltDataType", "SPDisplaysDataType", "SPPrintersDataType"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do { try process.run() } catch { return nil }
+        process.waitUntilExit()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    private static func thunderboltItems(_ root: [String: Any]) -> [PortItem] {
+        guard let buses = root["SPThunderboltDataType"] as? [[String: Any]] else { return [] }
+        var rows: [(Int, String, String, Bool)] = []
+        for bus in buses {
+            for (key, value) in bus where key.hasPrefix("receptacle_") {
+                guard let tag = value as? [String: Any] else { continue }
+                let rawID = tag["receptacle_id_key"] as? String ?? "?"
+                let status = tag["receptacle_status_key"] as? String ?? ""
+                let speed = tag["current_speed_key"] as? String ?? ""
+                let empty = status.contains("no_device")
+                rows.append((Int(rawID) ?? 99, rawID,
+                             empty ? "空闲 · \(speed)" : "已连接 · \(speed)", !empty))
+            }
+        }
+        rows.sort { $0.0 < $1.0 }
+        return rows.map { PortItem(icon: "bolt.fill", title: "雷雳 / USB‑C 接口 \($0.1)",
+                                   detail: $0.2, active: $0.3) }
+    }
+
+    /// USB 设备：本机 system_profiler 的 SPUSBDataType 返回空，改用 ioreg 直接枚举
+    private static func usbItems(externalDisks: [String]) -> [PortItem] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/ioreg")
+        process.arguments = ["-c", "IOUSBHostDevice", "-r", "-d", "1", "-w", "0"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do { try process.run() } catch { return [] }
+        process.waitUntilExit()
+        let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+
+        var products: [String] = []
+        for line in text.components(separatedBy: "\n") {
+            guard let mark = line.range(of: "+-o ") else { continue }
+            let rest = line[mark.upperBound...]
+            let name = rest.split(separator: "@").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+            if name.isEmpty || name == "Root" { continue }
+            if !products.contains(name) { products.append(name) }
+        }
+
+        // 一个 USB 外设都没有时不显示任何行，不留占位行
+        if products.isEmpty { return [] }
+
+        // 按类型归类，同类设备合并成一行
+        var order: [String] = []
+        var grouped: [String: [String]] = [:]
+        for product in products {
+            let label = usbLabel(product)
+            if grouped[label] == nil { order.append(label); grouped[label] = [] }
+            grouped[label]?.append(product)
+        }
+        return order.map { label in
+            let names = grouped[label] ?? []
+            let detail = names.count > 1 ? names.joined(separator: "、") : names[0]
+            var detailText = detail
+            if label == "移动硬盘盒", !externalDisks.isEmpty {
+                detailText = detail + " \u{00B7} " + externalDisks.joined(separator: "、")
+            }
+            let icon: String
+            switch label {
+            case "打印机": icon = "printer"
+            case "移动硬盘盒": icon = "externaldrive"
+            case "USB 音频设备": icon = "headphones"
+            case "键盘": icon = "keyboard"
+            case "鼠标": icon = "computermouse"
+            case "摄像头": icon = "camera"
+            case "麦克风": icon = "mic"
+            case "耳机": icon = "headphones"
+            case "iPhone", "iPad": icon = "iphone"
+            default: icon = "cable.connector"
+            }
+            return PortItem(icon: icon, title: label,
+                            detail: detailText, active: true)
+        }
+    }
+
+    private static func usbLabel(_ product: String) -> String {
+        let name = product.lowercased()
+        if name.contains("pixlab") || name.contains("printer") || name.contains("laserjet")
+            || name.contains("deskjet") || name.contains("epson") || name.contains("brother")
+            || name.contains("canon") { return "打印机" }
+        if name.contains("hub") { return "USB 集线器" }
+        if name.contains("audio") || name.contains("dac") || name.contains("sound") { return "USB 音频设备" }
+        if name.contains("box") || name.contains("ssd") || name.contains("storage")
+            || name.contains("nvme") { return "移动硬盘盒" }
+        if name.contains("keyboard") { return "键盘" }
+        if name.contains("mouse") || name.contains("trackpad") { return "鼠标" }
+        if name.contains("camera") || name.contains("webcam") { return "摄像头" }
+        if name.contains("microphone") { return "麦克风" }
+        if name.contains("headset") || name.contains("headphone") { return "耳机" }
+        if name.contains("iphone") { return "iPhone" }
+        if name.contains("ipad") { return "iPad" }
+        if name.contains("ethernet") || name.contains("lan") { return "USB 网卡" }
+        return "USB 设备"
+    }
+
+    /// 网络打印机（USB 打印机已归到 USB 那一行，这里只列网络打印机）
+    private static func printerItems(_ root: [String: Any]) -> [PortItem] {
+        guard let printers = root["SPPrintersDataType"] as? [[String: Any]] else { return [] }
+        var items: [PortItem] = []
+        for printer in printers {
+            guard let name = printer["_name"] as? String else { continue }
+            let uri = printer["uri"] as? String ?? ""
+            if uri.hasPrefix("usb://") { continue }
+            let status = printer["status"] as? String ?? ""
+            let statusText: String
+            switch status {
+            case "printing": statusText = "正在打印"
+            case "idle": statusText = "空闲"
+            case "stopped": statusText = "已停机"
+            default: statusText = status.isEmpty ? "已连接" : status
+            }
+            var display = name
+            if display.hasPrefix("HUAWEI ") { display = "华为 " + display.replacingOccurrences(of: "HUAWEI ", with: "") }
+            items.append(PortItem(icon: "printer", title: "打印机 \u{00B7} " + display,
+                                  detail: "网络连接 \u{00B7} " + statusText, active: true))
+        }
+        return items
+    }
+
+    private static func displayItems(_ root: [String: Any]) -> [PortItem] {
+        guard let gpus = root["SPDisplaysDataType"] as? [[String: Any]] else { return [] }
+        var items: [PortItem] = []
+        for gpu in gpus {
+            for display in gpu["spdisplays_ndrvs"] as? [[String: Any]] ?? [] {
+                guard display["spdisplays_online"] as? String == "spdisplays_yes",
+                      let name = display["_name"] as? String else { continue }
+                let pixels = display["_spdisplays_pixels"] as? String ?? ""
+                items.append(PortItem(icon: "display", title: "显示器 \u{00B7} " + name,
+                                      detail: pixels, active: true))
+            }
+        }
+        return items
+    }
+
+    private static func run(_ path: String, _ args: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = args
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do { try process.run() } catch { return "" }
+        process.waitUntilExit()
+        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    }
+
+    /// 设备号 → 硬件端口名（Ethernet / Wi‑Fi / Thunderbolt Bridge …）
+    /// 笔记本上 Wi‑Fi 往往就是 en0，只看 en0 会把它误当成有线网口
+    private static func hardwarePorts() -> [String: String] {
+        let text = run("/usr/sbin/networksetup", ["-listallhardwareports"])
+        var map: [String: String] = [:]
+        var current = ""
+        for line in text.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("Hardware Port:") {
+                current = String(trimmed.dropFirst("Hardware Port:".count)).trimmingCharacters(in: .whitespaces)
+            } else if trimmed.hasPrefix("Device:"), !current.isEmpty {
+                let device = String(trimmed.dropFirst("Device:".count)).trimmingCharacters(in: .whitespaces)
+                map[device] = current
+            }
+        }
+        return map
+    }
+
+    private static func defaultRoute() -> (iface: String, gateway: String)? {
+        let text = run("/sbin/route", ["-n", "get", "default"])
+        var gateway = ""
+        var iface = ""
+        for line in text.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("gateway:") { gateway = String(trimmed.dropFirst("gateway:".count)).trimmingCharacters(in: .whitespaces) }
+            if trimmed.hasPrefix("interface:") { iface = String(trimmed.dropFirst("interface:".count)).trimmingCharacters(in: .whitespaces) }
+        }
+        guard !iface.isEmpty else { return nil }
+        return (iface, gateway)
+    }
+
+    /// 只显示真实在用的物理网络：以太网 → 「有线网口」，Wi‑Fi → 「Wi‑Fi」
+    /// 没有对应硬件端口的机器（以及雷雳桥接 / VPN 这类虚拟口）不显示该行
+    private static func networkRow() -> PortItem? {
+        guard let route = defaultRoute() else { return nil }
+        let port = hardwarePorts()[route.iface] ?? ""
+        let lower = port.lowercased()
+        let isWiFi = lower.contains("wi-fi") || lower.contains("airport")
+        let isWired = lower.contains("ethernet") || lower.contains("lan")
+
+        if isWiFi {
+            var parts: [String] = ["已连接"]
+            if let peer = peerName(gateway: route.gateway) { parts.append(peer) }
+            if let rate = wifiRate(route.iface) { parts.append(rate) }
+            return PortItem(icon: "wifi", title: "Wi-Fi",
+                            detail: parts.joined(separator: " · "), active: true)
+        }
+
+        if isWired {
+            guard ifaceActive(route.iface) else {
+                return PortItem(icon: "cable.connector", title: "有线网口", detail: "未连接", active: false)
+            }
+            var parts: [String] = ["已连接"]
+            if let peer = peerName(gateway: route.gateway) { parts.append(peer) }
+            if let speed = mediaSpeed(route.iface) { parts.append(speed) }
+            return PortItem(icon: "cable.connector", title: "有线网口",
+                            detail: parts.joined(separator: " · "), active: true)
+        }
+
+        return nil
+    }
+
+    private static func ifaceActive(_ iface: String) -> Bool {
+        run("/sbin/ifconfig", [iface]).contains("status: active")
+    }
+
+    /// 从 ifconfig 的 media 行取链路速率，如 1000baseT
+    private static func mediaSpeed(_ iface: String) -> String? {
+        let text = run("/sbin/ifconfig", [iface])
+        guard let range = text.range(of: "media: ") else { return nil }
+        let rest = text[range.upperBound...].split(separator: "\n").first.map(String.init) ?? ""
+        if let open = rest.firstIndex(of: "("), let close = rest.firstIndex(of: ")"), open < close {
+            let inside = String(rest[rest.index(after: open)..<close])
+            let token = inside.components(separatedBy: " ").first ?? inside
+            if token.lowercased().contains("base") || token.lowercased().contains("mbps") { return token }
+            return nil
+        }
+        let word = rest.components(separatedBy: " ").first ?? ""
+        return word == "autoselect" || word.isEmpty ? nil : word
+    }
+
+    /// Wi‑Fi 当前协商速率，来自 system_profiler 的当前网络信息
+    private static func wifiRate(_ iface: String) -> String? {
+        let text = run("/usr/sbin/system_profiler", ["-json", "SPAirPortDataType"])
+        guard let data = text.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let cards = root["SPAirPortDataType"] as? [[String: Any]] else { return nil }
+        for card in cards {
+            guard let interfaces = card["spairport_airport_interfaces"] as? [[String: Any]] else { continue }
+            for itf in interfaces where (itf["_name"] as? String) == iface {
+                guard let current = itf["spairport_current_network_information"] as? [String: Any] else { continue }
+                for (key, value) in current where key.lowercased().contains("rate") {
+                    if let n = value as? Int, n > 0 { return "\(n) Mbps" }
+                    if let s = value as? String, let n = Int(s), n > 0 { return "\(n) Mbps" }
+                }
+            }
+        }
+        return nil
+    }
+
+    /// 通过默认网关反查主机名，识别对面接的是什么设备
+    private static func peerName(gateway: String) -> String? {
+        guard !gateway.isEmpty else { return nil }
+        let host = run("/usr/bin/dscacheutil", ["-q", "host", "-a", "ip_address", gateway])
+        var name = ""
+        for line in host.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("name:") { name = String(trimmed.dropFirst("name:".count)).trimmingCharacters(in: .whitespaces); break }
+        }
+        guard !name.isEmpty, name != gateway else { return nil }
+        return chinesePeerName(name)
+    }
+
+    private static func chinesePeerName(_ host: String) -> String {
+        let lower = host.lowercased()
+        if lower.contains("xiaoqiang") || lower.contains("miwifi") || lower.contains("xiaomi") { return "小米路由器" }
+        if lower.contains("huawei") || lower.contains("honor") || lower.contains("hilink") { return "华为设备" }
+        if lower.contains("tplink") || lower.contains("tp-link") { return "TP-Link 路由器" }
+        if lower.contains("asus") { return "华硕路由器" }
+        if lower.contains("netgear") { return "网件路由器" }
+        if lower.contains("tenda") { return "腾达路由器" }
+        if lower.contains("mercury") { return "水星路由器" }
+        if lower.contains("linksys") { return "Linksys 路由器" }
+        if lower.contains("unifi") || lower.contains("ubnt") || lower.contains("ubiquiti") { return "Ubiquiti 设备" }
+        if lower.contains("synology") { return "群晖 NAS" }
+        if lower.contains("qnap") { return "威联通 NAS" }
+        if lower.contains("openwrt") || lower.contains("lede") { return "OpenWrt 路由器" }
+        if lower.contains("h3c") { return "H3C 设备" }
+        if lower.contains("cisco") { return "思科设备" }
+        if lower.contains("zte") { return "中兴设备" }
+        if lower.contains("apple") { return "Apple 设备" }
+        return host
+    }
+}
+
+// MARK: - 图表
+
+struct Sparkline: View {
+    let samples: [Double]
+
+    var body: some View {
+        GeometryReader { geo in
+            let maxV = max(samples.max() ?? 1, 1)
+            let minV = min(samples.min() ?? 0, maxV)
+            let span = max(maxV - minV, 1)
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color(nsColor: .textBackgroundColor).opacity(0.35))
+
+                if samples.count <= 1 {
+                    Text("采样中…")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                }
+
+                if samples.count > 1 {
+                    Path { path in
+                        for (i, v) in samples.enumerated() {
+                            let x = geo.size.width * CGFloat(i) / CGFloat(samples.count - 1)
+                            let y = geo.size.height - geo.size.height * CGFloat((v - minV) / span) * 0.9 - geo.size.height * 0.05
+                            if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                        }
+                    }
+                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+
+                    Path { path in
+                        for (i, v) in samples.enumerated() {
+                            let x = geo.size.width * CGFloat(i) / CGFloat(samples.count - 1)
+                            let y = geo.size.height - geo.size.height * CGFloat((v - minV) / span) * 0.9 - geo.size.height * 0.05
+                            if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                        }
+                        path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height))
+                        path.addLine(to: CGPoint(x: 0, y: geo.size.height))
+                        path.closeSubpath()
+                    }
+                    .fill(LinearGradient(colors: [Color.accentColor.opacity(0.22), Color.accentColor.opacity(0.02)],
+                                         startPoint: .top, endPoint: .bottom))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 详情面板
+
+extension View {
+    @ViewBuilder
+    func noFocusEffect() -> some View {
+        if #available(macOS 14.0, *) {
+            self.focusEffectDisabled()
+        } else {
+            self
+        }
+    }
+}
+
+// MARK: - 液态玻璃
+
+/// 原生毛玻璃底层（macOS 26/27 液态玻璃的材质基底）
+struct VisualEffectLayer: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .popover
+    var blending: NSVisualEffectView.BlendingMode = .behindWindow
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blending
+        view.state = .active
+        view.isEmphasized = true
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = material
+        nsView.blendingMode = blending
+    }
+}
+
+/// 主面板玻璃底：毛玻璃 + 角部柔光 + 顶部镜面高光
+struct LiquidGlassBackground: View {
+    @Environment(\.colorScheme) private var scheme
+    var strength: Double = 1.0
+
+    private var isDark: Bool { scheme == .dark }
+
+    /// 玻璃强度缩放各层叠加透明度
+    private func o(_ v: Double) -> Double { v * strength }
+
+    var body: some View {
+        ZStack {
+            // 不再铺材质，靠 popover 自身的背景，尽量不压白
+            Color.clear
+
+            // 玻璃厚度：左上受光、右下积影
+            LinearGradient(
+                colors: isDark
+                    ? [Color.white.opacity(o(0.07)), Color.white.opacity(o(0.01)), Color.clear, Color.black.opacity(o(0.10))]
+                    : [Color.white.opacity(o(0.30)), Color.white.opacity(o(0.08)), Color.clear, Color.black.opacity(o(0.05))],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            // 斜向镜面条 —— 液态玻璃那道流动反光
+            GeometryReader { geo in
+                LinearGradient(
+                    colors: [Color.white.opacity(o(0)), Color.white.opacity(isDark ? o(0.07) : o(0.16)), Color.white.opacity(o(0))],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: geo.size.width * 0.62, height: geo.size.height * 1.8)
+                .rotationEffect(.degrees(24))
+                .offset(x: -geo.size.width * 0.18, y: -geo.size.height * 0.34)
+                .blur(radius: 20)
+            }
+            .blendMode(.plusLighter)
+            .allowsHitTesting(false)
+
+            // 顶部高光带
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Color.white.opacity(isDark ? o(0.12) : o(0.40)), Color.white.opacity(0)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 100)
+                Spacer(minLength: 0)
+            }
+            .blendMode(.plusLighter)
+            .allowsHitTesting(false)
+
+            // 底部内反射
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(isDark ? o(0.05) : o(0.14))],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 64)
+            }
+            .blendMode(.plusLighter)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// 玻璃卡片：半透明叠加 + 高光描边 + 极轻投影
+struct GlassCard: ViewModifier {
+    var radius: CGFloat = 10
+    @Environment(\.colorScheme) private var scheme
+
+    private var isDark: Bool { scheme == .dark }
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(Color.white.opacity(isDark ? 0.06 : 0.28))
+                    .overlay(
+                        // 内顶光：模拟玻璃上沿的受光
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .fill(
+                                LinearGradient(colors: [Color.white.opacity(isDark ? 0.07 : 0.20), Color.white.opacity(0)],
+                                               startPoint: .top, endPoint: .bottom)
+                            )
+                            .blendMode(.plusLighter)
+                            .allowsHitTesting(false)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(isDark ? 0.26 : 0.70),
+                                             Color.white.opacity(isDark ? 0.06 : 0.26),
+                                             Color.white.opacity(isDark ? 0.02 : 0.14)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1
+                            )
+                    )
+                    .shadow(color: Color.black.opacity(isDark ? 0.32 : 0.09), radius: 8, x: 0, y: 3)
+            )
+    }
+}
+
+extension View {
+    func glassCard(radius: CGFloat = 10) -> some View {
+        modifier(GlassCard(radius: radius))
+    }
+}
+
+struct DetailView: View {
+    @ObservedObject var model: PowerModel
+
+
+    @Environment(\.colorScheme) private var scheme
+
+    private var isDark: Bool { scheme == .dark }
+
+    private var memoryPercentText: String {
+        String(format: "%.0f%%", model.memoryUsage * 100)
+    }
+
+    private var cpuDetail: String {
+        "\(ProcessInfo.processInfo.processorCount) 核"
+    }
+
+    private var memoryDetail: String {
+        DiskProbe.memoryString(model.memoryUsed) + " / " + DiskProbe.memoryString(model.memoryTotal)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            // 顶部：实时功耗 + 今日累计 / 数据源
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    // 实时功耗，带闪电图标
+                    HStack(alignment: .center, spacing: 7) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 34, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text(model.numberText(model.watts))
+                            .font(.system(size: 36, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text("W").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+                    }
+                    // 平均 / 高峰 / 最低 紧跟实时功耗
+                    Text("平均 \(model.format(model.averageWatts)) · 高峰 \(model.format(model.peakWatts)) · 最低 \(model.format(model.minWatts))")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    // 电源 / 充电功率
+                    HStack(alignment: .center, spacing: 7) {
+                        Image(systemName: "powerplug")
+                            .font(.system(size: 34, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text(model.powerSourceText)
+                            .font(.system(size: 36, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.primary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                    }
+                    Text("\(model.intervalLabel)刷新一次")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("今日 ≈ " + model.todayWhText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                    Text("本月 ≈ " + model.monthWhText)
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                    Text(model.sourceLabel)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            // CPU / 内存
+            HStack(spacing: 8) {
+                SystemTile(title: "CPU", value: model.cpuPercentText,
+                           ratio: max(0, model.cpuUsage), detail: cpuDetail)
+                SystemTile(title: "内存", value: memoryPercentText,
+                           ratio: model.memoryUsage, detail: memoryDetail)
+            }
+
+            // 网络：一行放完
+            HStack(spacing: 14) {
+                Text("↑ " + model.netUpText)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                Text("↓ " + model.netDownText)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text("网络 · 每 10 秒")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+
+            // 接口与设备
+            HStack(spacing: 5) {
+                Text("接口与设备")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("每天扫描一次")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+
+            VStack(spacing: 5) {
+                ForEach(model.ports) { port in
+                    HStack(spacing: 7) {
+                        Image(systemName: port.icon)
+                            .font(.system(size: 11))
+                            .foregroundStyle(port.active ? Color.primary : Color.secondary)
+                            .frame(width: 14)
+                        Text(port.title)
+                            .font(.system(size: 11))
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Text(port.detail)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                    .opacity(port.active ? 1 : 0.62)
+                }
+            }
+
+            Divider()
+
+            // 硬盘
+            HStack(spacing: 5) {
+                Text("硬盘")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("填充为已占用")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("每 10 分钟刷新")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(model.disks) { disk in
+                    DiskRow(disk: disk)
+                }
+            }
+
+            Text("右键图标：刷新频率 · 显示精度 · 量柱顺序 · 开机自启动 · 退出")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(15)
+        .frame(width: 360)
+        .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+}
+
+/// 右键弹出的自定义玻璃面板：菜条目走 SwiftUI，半透明毛玻璃液态底，操作回调给 AppDelegate
+struct MenuPanelView: View {
+    @ObservedObject var model: PowerModel
+    let history: [(month: String, wh: Double)]
+    let loginOn: Bool
+    let barOrder: [BarGroup]
+    let onOpenDetail: () -> Void
+    let onToggleLogin: () -> Void
+    let onSetInterval: (Double) -> Void
+    let onSetPrecision: (DisplayPrecision) -> Void
+    let onSetOrder: ([BarGroup]) -> Void
+    let onCheckUpdate: () -> Void
+    let onAbout: () -> Void
+    let onQuit: () -> Void
+
+    private let intervals: [(String, Double)] = [
+        ("每秒", 1.0), ("每 10 秒", 10.0), ("每 30 秒", 30.0), ("每 1 分钟", 60.0)
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            infoRow("当前整机功耗 " + model.format(model.watts))
+            infoRow("数据源：\(model.sourceLabel)")
+            infoRow("1 分钟平均 " + model.format(model.averageWatts) + " · 今日 ≈ " + model.todayWhText)
+            infoRow("本月 ≈ " + model.monthWhText)
+
+            if history.count > 1 {
+                Menu {
+                    ForEach(history, id: \.month) { row in
+                        Button(row.month.replacingOccurrences(of: "-", with: " 年 ") + " 月 ≈ " + PowerModel.whText(row.wh)) {}
+                    }
+                } label: { rowLabel("历史用电") }
+            }
+
+            Divider()
+
+            Button { onOpenDetail() } label: { rowLabel("打开面板") }
+            Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
+            Menu {
+                ForEach(intervals, id: \.1) { t in
+                    Button(t.0) { onSetInterval(t.1) }
+                }
+            } label: { rowLabel("刷新频率") }
+            Menu {
+                ForEach([DisplayPrecision.oneDecimal, .integer], id: \.rawValue) { p in
+                    Button(p.title) { onSetPrecision(p) }
+                }
+            } label: { rowLabel("显示精度") }
+            Menu {
+                ForEach(BarGroup.permutations, id: \.self) { order in
+                    Button(order.map { $0.label }.joined(separator: " › ")) { onSetOrder(order) }
+                }
+            } label: { rowLabel("量柱顺序") }
+            Button("检查更新") { onCheckUpdate() }
+
+            Divider()
+
+            Button("关于 小电表") { onAbout() }
+            Button("退出 小电表") { onQuit() }
+
+            Divider()
+
+            // 玻璃强度滑杆：和主面板共用同一个持久化值
+            HStack(spacing: 12) {
+                Text("玻璃效果")
+                Slider(value: $model.glassStrength, in: 0...1)
+                Text("\(Int((model.glassStrength * 100).rounded()))%")
+                    .monospacedDigit()
+                    .frame(width: 42, alignment: .trailing)
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
+        .font(.system(size: 12.5))
+        .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+
+    private func infoRow(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12.5))
+            .foregroundStyle(.primary)
+            .padding(.vertical, 5)
+    }
+
+    private func rowLabel(_ text: String) -> some View {
+        HStack {
+            Text(text)
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+        }
+    }
+}
+
+// MARK: - 内置更新检查
+
+/// 远端清单固定地址（公开匿名访问；每次发版重新部署覆盖同一文件）
+private let manifestURLString = "https://4kqhmdv8xdwku.doubao.link/app/app_17kzgqj9j7k/latest.json"
+
+struct RemoteRelease: Codable {
+    let version: String
+    let build: Int?
+    let dmg: String
+    let notes: String?
+    let releasedAt: String?
+}
+
+func versionParts(_ s: String) -> [Int] {
+    s.split(separator: ".").map { Int($0.trimmingCharacters(in: .whitespaces)) ?? 0 }
+}
+
+func versionNewer(_ remote: String, than local: String) -> Bool {
+    let a = versionParts(remote)
+    let b = versionParts(local)
+    for i in 0..<max(a.count, b.count) {
+        let x = i < a.count ? a[i] : 0
+        let y = i < b.count ? b[i] : 0
+        if x != y { return x > y }
+    }
+    return false
+}
+
+final class UpdateChecker {
+    static let shared = UpdateChecker()
+    private var task: URLSessionDataTask?
+
+    enum UpdateError: Error { case invalidURL, badResponse }
+
+    func check(completion: @escaping (Result<RemoteRelease, Error>) -> Void) {
+        guard let url = URL(string: manifestURLString) else {
+            completion(.failure(UpdateError.invalidURL)); return
+        }
+        var req = URLRequest(url: url)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.timeoutInterval = 15
+        task = URLSession.shared.dataTask(with: req) { data, _, error in
+            DispatchQueue.main.async {
+                if let error = error { completion(.failure(error)); return }
+                guard let data = data,
+                      let release = try? JSONDecoder().decode(RemoteRelease.self, from: data),
+                      URL(string: release.dmg) != nil else {
+                    completion(.failure(UpdateError.badResponse)); return
+                }
+                completion(.success(release))
+            }
+        }
+        task?.resume()
+    }
+}
+
+// MARK: - 一键下载覆盖
+
+final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
+    static let shared = UpdateInstaller()
+
+    private static let appPath = "/Applications/小电表.app"
+    private static let binaryName = "PowerBar"
+
+    private var session: URLSession?
+    private var release: RemoteRelease?
+    private var loadingWindow: NSWindow?
+    private var loadingLabel: NSTextField?
+    private var bar: NSProgressIndicator?
+    private var running = false
+
+    var isRunning: Bool { running }
+
+    func begin(_ rel: RemoteRelease) {
+        if running { return }
+        running = true
+        release = rel
+        showLoading("正在下载 v\(rel.version)…")
+        guard let url = URL(string: rel.dmg) else {
+            fail("下载地址无效"); return
+        }
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 30
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let s = URLSession(configuration: cfg, delegate: self, delegateQueue: .main)
+        session = s
+        s.downloadTask(with: url).resume()
+    }
+
+    // MARK: 进度窗
+
+    private func showLoading(_ text: String) {
+        if loadingWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 104),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.hasShadow = true
+            w.level = .modalPanel
+            w.isReleasedWhenClosed = false
+
+            let effect = NSVisualEffectView(frame: w.contentView?.bounds ?? .zero)
+            effect.material = .hudWindow
+            effect.blendingMode = .behindWindow
+            effect.state = .active
+            effect.wantsLayer = true
+            effect.layer?.cornerRadius = 16
+            effect.layer?.masksToBounds = true
+            effect.autoresizingMask = [.width, .height]
+
+            let label = NSTextField(labelWithString: text)
+            label.font = .systemFont(ofSize: 13, weight: .medium)
+            label.textColor = .labelColor
+            label.frame = NSRect(x: 22, y: 62, width: 276, height: 20)
+            label.autoresizingMask = [.width]
+
+            let b = NSProgressIndicator(frame: NSRect(x: 22, y: 34, width: 276, height: 8))
+            b.style = .bar
+            b.isIndeterminate = false
+            b.minValue = 0
+            b.maxValue = 1
+            b.doubleValue = 0
+            b.controlSize = .small
+
+            effect.addSubview(label)
+            effect.addSubview(b)
+            w.contentView = effect
+            w.center()
+            loadingWindow = w
+            loadingLabel = label
+            bar = b
+        }
+        loadingLabel?.stringValue = text
+        loadingWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func closeLoading() {
+        loadingWindow?.orderOut(nil)
+        loadingWindow = nil
+        loadingLabel = nil
+        bar = nil
+    }
+
+    private func setProgress(_ v: Double) {
+        bar?.doubleValue = max(0, min(1, v))
+    }
+
+    private func fail(_ message: String) {
+        running = false
+        session = nil
+        closeLoading()
+        let a = NSAlert()
+        a.messageText = "更新失败"
+        a.informativeText = message
+        a.addButton(withTitle: "好")
+        NSApp.activate(ignoringOtherApps: true)
+        a.runModal()
+    }
+
+    // MARK: URLSession
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard totalBytesExpectedToWrite > 0 else { return }
+        let p = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+        setProgress(p)
+        if let rel = release {
+            loadingLabel?.stringValue = "正在下载 v\(rel.version)…  \(Int(p * 100))%"
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        let dmgPath = NSTemporaryDirectory() + "powerbar-update.dmg"
+        try? FileManager.default.removeItem(atPath: dmgPath)
+        do {
+            try FileManager.default.moveItem(at: location, to: URL(fileURLWithPath: dmgPath))
+        } catch {
+            fail("保存安装包失败：\(error.localizedDescription)")
+            return
+        }
+        loadingLabel?.stringValue = "正在校验安装包…"
+        setProgress(1)
+        install(dmgPath: dmgPath)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error, running {
+            fail("下载中断：\(error.localizedDescription)")
+        }
+    }
+
+    // MARK: 覆盖安装
+
+    @discardableResult
+    private func runTool(_ path: String, _ args: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = args
+        do { try p.run() } catch { return -1 }
+        p.waitUntilExit()
+        return p.terminationStatus
+    }
+
+    private func install(dmgPath: String) {
+        guard let rel = release else { return }
+        let mountPoint = NSTemporaryDirectory() + "powerbar-update-mount"
+        let stage = NSTemporaryDirectory() + "powerbar-update-app"
+
+        try? FileManager.default.removeItem(atPath: mountPoint)
+        try? FileManager.default.createDirectory(atPath: mountPoint, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(atPath: stage)
+        try? FileManager.default.createDirectory(atPath: stage, withIntermediateDirectories: true)
+
+        loadingLabel?.stringValue = "正在解压安装包…"
+        let st = runTool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-quiet", "-mountpoint", mountPoint, dmgPath])
+        guard st == 0 else {
+            fail("无法挂载安装包（hdiutil \(st)）")
+            return
+        }
+
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: mountPoint)) ?? []
+        guard let appName = items.first(where: { $0.hasSuffix(".app") }) else {
+            runTool("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"])
+            fail("安装包里没有找到 App")
+            return
+        }
+
+        let srcApp = mountPoint + "/" + appName
+        let stagedApp = stage + "/" + appName
+        let copyStatus = runTool("/usr/bin/ditto", [srcApp, stagedApp])
+        runTool("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"])
+        guard copyStatus == 0 else {
+            fail("复制安装包内容失败")
+            return
+        }
+
+        // 校验解出来的版本号确实不低于当前版本
+        let plistPath = stagedApp + "/Contents/Info.plist"
+        let stagedVersion = (NSDictionary(contentsOfFile: plistPath)?["CFBundleShortVersionString"] as? String) ?? ""
+        let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard !stagedVersion.isEmpty, !versionNewer(currentVersion, than: stagedVersion) else {
+            fail("安装包版本校验未通过（包内 v\(stagedVersion.isEmpty ? "未知" : stagedVersion)）")
+            return
+        }
+
+        loadingLabel?.stringValue = "正在替换并重启…"
+        let scriptPath = NSTemporaryDirectory() + "powerbar-update.sh"
+        let script = """
+        #!/bin/sh
+        exec >>/tmp/powerbar-update.log 2>&1
+        echo "=== 更新 $(date) ==="
+        i=0
+        while [ $i -lt 80 ]; do
+          pgrep -f "\(Self.appPath)/Contents/MacOS/\(Self.binaryName)" >/dev/null || break
+          sleep 0.25
+          i=$((i+1))
+        done
+        rm -rf "\(Self.appPath).new"
+        /usr/bin/ditto "\(stagedApp)" "\(Self.appPath).new" || { echo "复制失败"; exit 1; }
+        rm -rf "\(Self.appPath)"
+        mv "\(Self.appPath).new" "\(Self.appPath)" || exit 1
+        /usr/bin/xattr -dr com.apple.quarantine "\(Self.appPath)" 2>/dev/null
+        /usr/bin/open -a "\(Self.appPath)"
+        rm -rf "\(stage)" "\(dmgPath)" "$0"
+        exit 0
+        """
+        do {
+            try script.write(to: URL(fileURLWithPath: scriptPath), atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptPath)
+        } catch {
+            fail("写入更新脚本失败：\(error.localizedDescription)")
+            return
+        }
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = [scriptPath]
+        do {
+            try p.run()
+        } catch {
+            fail("启动更新脚本失败：\(error.localizedDescription)")
+            return
+        }
+
+        UserDefaults.standard.set(rel.version, forKey: "skippedUpdateVersion")
+        // 让脚本接手：退出当前进程
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            NSApp.terminate(nil)
+        }
+    }
+}
+
+/// CPU / 内存小卡片：标题 + 大号百分比 + 细进度条 + 明细
+struct SystemTile: View {
+    let title: String
+    let value: String
+    let ratio: Double
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 2)
+                Text(value)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color.primary.opacity(0.11))
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color(nsColor: DiskProbe.levelColor(usedRatio: min(max(ratio, 0), 1))))
+                        .frame(width: max(3, geo.size.width * CGFloat(min(max(ratio, 0), 1))))
+                }
+            }
+            .frame(height: 6)
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(radius: 10)
+    }
+}
+
+struct DiskRow: View {
+    let disk: DiskInfo
+
+    private var barColor: Color {
+        Color(nsColor: DiskProbe.levelColor(usedRatio: disk.usedRatio))
+    }
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .leading), count: 4)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 5) {
+                Image(systemName: disk.isInternal ? "internaldrive" : "externaldrive")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Text(disk.name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 6)
+                Text("\(disk.freeText) 可用 / \(disk.totalText)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color.primary.opacity(0.11))
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(barColor)
+                        .frame(width: max(3, geo.size.width * CGFloat(disk.usedRatio)))
+                }
+            }
+            .frame(height: 5)
+
+            if let smart = disk.smart {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                    metric("读取", DiskProbe.speed(disk.readSpeed))
+                    metric("写入", DiskProbe.speed(disk.writeSpeed))
+                    metric("温度", "\(smart.temperatureC) °C", tint: smart.temperatureC >= 70 ? .orange : nil)
+                    metric("健康度", "\(smart.healthPercent)%", tint: smart.healthPercent <= 10 ? .red : nil)
+
+                    metric("本次读", DiskProbe.size(disk.readTotal))
+                    metric("本次写", DiskProbe.size(disk.writeTotal))
+                    metric("通电", DiskProbe.number(smart.powerOnHours) + " h")
+                    metric("循环", DiskProbe.number(smart.powerCycles))
+
+                    metric("历史读", DiskProbe.size(smart.lifetimeRead))
+                    metric("历史写", DiskProbe.size(smart.lifetimeWritten))
+                    metric("异常关机", DiskProbe.number(smart.unsafeShutdowns),
+                           tint: smart.unsafeShutdowns > 0 ? .orange : nil)
+                    metric("严重警告", smart.warningText,
+                           tint: smart.criticalWarning != 0 ? .red : nil)
+                }
+            } else {
+                // 拿不到的项直接不占位，只显示这块盘真实可读的数据
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                    metric("读取", DiskProbe.speed(disk.readSpeed))
+                    metric("写入", DiskProbe.speed(disk.writeSpeed))
+                    metric("本次读", DiskProbe.size(disk.readTotal))
+                    metric("本次写", DiskProbe.size(disk.writeTotal))
+                }
+            }
+        }
+        .padding(9)
+        .glassCard(radius: 9)
+    }
+
+    private func metric(_ title: String, _ value: String, tint: Color? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(value)
+                .font(.system(size: 12, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(tint ?? .primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - AppDelegate
+
+
+/// 菜单里的纯信息行：用自定义视图绘制主文字色。
+/// 禁用项在系统菜单里会被强制压成灰色，attributedTitle 也压不住，必须靠视图自己上色。
+final class MenuInfoRowView: NSView {
+    private let textField: NSTextField
+
+    init(title: String) {
+        textField = NSTextField(labelWithString: title)
+        super.init(frame: NSRect(x: 0, y: 0, width: 260, height: 22))
+        textField.font = NSFont.menuFont(ofSize: 0)
+        textField.textColor = .labelColor
+        textField.lineBreakMode = .byTruncatingTail
+        textField.cell?.usesSingleLineMode = true
+        addSubview(textField)
+        textField.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            textField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            textField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            textField.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: 260, height: 22) }
+}
+
+// MARK: - 菜单栏量柱分组
+
+enum BarGroup: String, CaseIterable {
+    case cpu, memory, disk
+
+    var label: String {
+        switch self {
+        case .cpu: return "CPU"
+        case .memory: return "RAM"
+        case .disk: return "SSD"
+        }
+    }
+
+    private static let storageKey = "barOrder"
+
+    static func load() -> [BarGroup] {
+        let raw = UserDefaults.standard.string(forKey: storageKey) ?? ""
+        let parsed = raw.split(separator: ",").compactMap { BarGroup(rawValue: String($0)) }
+        return parsed.count == allCases.count ? parsed : allCases
+    }
+
+    static func save(_ order: [BarGroup]) {
+        UserDefaults.standard.set(order.map { $0.rawValue }.joined(separator: ","), forKey: storageKey)
+    }
+
+    /// 三种量柱的全部 6 种排列
+    static var permutations: [[BarGroup]] {
+        var result: [[BarGroup]] = [[]]
+        for group in allCases {
+            var next: [[BarGroup]] = []
+            for partial in result {
+                for index in 0...partial.count {
+                    var copy = partial
+                    copy.insert(group, at: index)
+                    next.append(copy)
+                }
+            }
+            result = next
+        }
+        return result
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem!
+    private var popover: NSPopover!
+    private var host: NSHostingController<AnyView>!
+    private var menuPopover: NSPopover!
+    private var menuHost: NSHostingController<MenuPanelView>!
+    private let model = PowerModel()
+    private var barOrder: [BarGroup] = BarGroup.load()
+    private var appearanceObservation: NSKeyValueObservation?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: "com.shaonian.powerbar")
+            .filter { $0 != NSRunningApplication.current }
+        if !others.isEmpty {
+            NSApp.terminate(nil)
+            return
+        }
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // 有 autosaveName 系统才会记住 ⌘ 拖动后的位置，否则每次启动都回到默认位置
+        statusItem.autosaveName = "PowerBarMain"
+        if let button = statusItem.button {
+            button.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            button.cell?.alignment = .right
+            button.title = "读取中"
+            button.toolTip = "小电表 · 整机实时功耗"
+            // 用 target/action 处理点击，不再往按钮上盖自绘视图：
+            // 盖视图会吞掉 mouseDown，系统的 ⌘ 拖动排序就拿不到事件，图标无法换位置
+            button.target = self
+            button.action = #selector(statusItemClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.updateStatusTitle() }
+            }
+        }
+
+        popover = NSPopover()
+        popover.behavior = .transient
+        host = NSHostingController(rootView: AnyView(DetailView(model: model)))
+        popover.contentViewController = host
+        // 先按内容算出稳定尺寸，避免显示后内容变高把面板向上顶出屏幕
+        host.view.layoutSubtreeIfNeeded()
+        popover.contentSize = host.view.fittingSize
+
+        // 右键玻璃面板：独立浮层，结构与原右键菜单一致
+        menuPopover = NSPopover()
+        menuPopover.behavior = .transient
+        menuHost = NSHostingController(rootView: makeMenuPanel())
+        menuPopover.contentViewController = menuHost
+        menuHost.view.layoutSubtreeIfNeeded()
+        menuPopover.contentSize = menuHost.view.fittingSize
+
+        if CommandLine.arguments.contains("--demo") {
+            popover.behavior = .applicationDefined
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.togglePopover()
+            }
+        }
+
+        model.onTick = { [weak self] _ in
+            self?.updateStatusTitle()
+        }
+
+        // 启动后静默检查更新；用户手动从菜单触发时才提示“已是最新”
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.checkUpdate(silent: true)
+        }
+
+        // 图标已由 bundle 内 Assets.car 的外观变体处理，不再在运行时覆盖
+
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        workspaceCenter.addObserver(self, selector: #selector(screenDidSleep),
+                                    name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspaceCenter.addObserver(self, selector: #selector(screenDidWake),
+                                    name: NSWorkspace.screensDidWakeNotification, object: nil)
+        workspaceCenter.addObserver(self, selector: #selector(screenDidSleep),
+                                    name: NSWorkspace.willSleepNotification, object: nil)
+        workspaceCenter.addObserver(self, selector: #selector(screenDidWake),
+                                    name: NSWorkspace.didWakeNotification, object: nil)
+        // 立刻显示一次读数
+        if model.watts > 0 {
+            updateStatusTitle()
+        }
+    }
+
+    /// 菜单栏状态项宽度：按当前精度取“刚好容下最宽读数”的固定值。
+    /// 同一精度下一位数/两位数/三位数宽度不变（相邻项目不跳动），同时不留多余空白。
+    private func menuBarWidth() -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        let widest = model.precision == .integer ? "888 W" : "888.8 W"
+        let textWidth = (widest as NSString).size(withAttributes: [.font: font]).width
+        // 显示充电功率时，左侧再多留一块同样宽度的空间
+        let chargeWidth = model.chargeWatts == nil ? 0 : ceil(textWidth) + 8
+        return ceil(textWidth) + 4 + chargeWidth
+    }
+
+    private struct BarSpec {
+        let label: String
+        let ratios: [Double]
+        let available: Bool
+    }
+
+    private var menuBarGroups: [BarSpec] {
+        barOrder.compactMap { group -> BarSpec? in
+            switch group {
+            case .cpu:
+                return BarSpec(label: group.label,
+                               ratios: [min(max(model.cpuUsage, 0), 1)],
+                               available: model.cpuUsage >= 0)
+            case .memory:
+                return BarSpec(label: group.label,
+                               ratios: [model.memoryUsage],
+                               available: model.memoryUsed > 0)
+            case .disk:
+                let ratios = model.disks.map { $0.usedRatio }
+                return ratios.isEmpty ? nil : BarSpec(label: group.label, ratios: ratios, available: true)
+            }
+        }
+    }
+
+    /// 菜单栏：CPU / RAM / SSD 名称标识 + 胶囊量柱，画法与硬盘量柱完全一致
+    /// （外框描边 + 内部按占用比例从底往上填充，绿 / 橙 / 红分级）。
+    private func menuBarImage() -> NSImage? {
+        let groups = menuBarGroups
+        guard !groups.isEmpty else { return nil }
+
+        let barWidth: CGFloat = 10.5
+        let barGap: CGFloat = 2
+        let height: CGFloat = 20
+        let labelGap: CGFloat = 1.5
+        let groupGap: CGFloat = 3.5
+        let netGap: CGFloat = 3
+        let font = NSFont.systemFont(ofSize: 6.2, weight: .semibold)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font]
+
+        // 名称竖排（逐字符自上而下），宽度取最宽字符 ≈ 4~5pt，比横排省 20pt 以上
+        func labelWidth(_ text: String) -> CGFloat {
+            let widest = text.map { ceil(($0.description as NSString).size(withAttributes: attrs).width) }.max() ?? 4
+            return widest + 0.6
+        }
+
+        // 网络速率两行文本（上传在上、下载在下），宽度按模板固定，数字居中对齐，位数变化时不动
+        let netFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
+        let netWidth = ceil(("888 MB/s" as NSString).size(withAttributes: [.font: netFont]).width)
+
+        var totalWidth: CGFloat = 0
+        for (index, group) in groups.enumerated() {
+            totalWidth += labelWidth(group.label) + labelGap
+            totalWidth += CGFloat(group.ratios.count) * barWidth + CGFloat(group.ratios.count - 1) * barGap
+            if index < groups.count - 1 { totalWidth += groupGap }
+        }
+        totalWidth += netGap + netWidth
+
+        // 右侧功率块：⚡ 实时功率；充电时左侧再加 🔌 充电功率
+        let powerFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        let appearance = statusItem.button?.effectiveAppearance ?? NSApp.effectiveAppearance
+        let isDarkBar = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let plugIcon = menuIcon("plug", dark: isDarkBar)
+        let boltIcon = menuIcon("bolt", dark: isDarkBar)
+        // 图标一律按"看得见的墨迹边缘"和数字对齐，间距对两种图标都一致
+        let iconGap: CGFloat = 3.0
+        let plugWidth = plugIcon?.ink.width ?? 13
+        let boltWidth = boltIcon?.ink.width ?? 10.5
+        let minNumberText = model.precision == .integer ? "88 W" : "88.8 W"
+        func numberSlot(_ text: String) -> CGFloat {
+            let actual = ceil((text as NSString).size(withAttributes: [.font: powerFont]).width)
+            let minimum = ceil((minNumberText as NSString).size(withAttributes: [.font: powerFont]).width)
+            return max(actual, minimum) + 1
+        }
+        let realtimeText = model.numberText(model.watts) + " W"
+        let hasCharge = model.chargeWatts != nil
+        let chargeText = hasCharge
+            ? String(format: model.precision.numberFormat, model.chargeWatts ?? 0) + " W"
+            : ""
+        let realtimeSlot = numberSlot(realtimeText)
+        let chargeSlot = hasCharge ? numberSlot(chargeText) : 0
+        let powerWidth = (hasCharge ? plugWidth + iconGap + chargeSlot + 6 : 0)
+            + boltWidth + iconGap + realtimeSlot
+        totalWidth += 3 + powerWidth + 4
+
+        let image = NSImage(size: NSSize(width: ceil(totalWidth), height: height), flipped: false) { _ in
+            appearance.performAsCurrentDrawingAppearance {
+                var x: CGFloat = 0
+                let inset: CGFloat = 1.6
+                let radius: CGFloat = 4.6
+
+                for (groupIndex, group) in groups.enumerated() {
+                    let attributes: [NSAttributedString.Key: Any] = [
+                        .font: font,
+                        .foregroundColor: NSColor.labelColor.withAlphaComponent(0.85)
+                    ]
+                    // 逐字符竖排：字符从上往下均匀铺满量柱高度，整体水平居中
+                    let chars = group.label.map { String($0) }
+                    let column = labelWidth(group.label)
+                    let lineHeight = height / CGFloat(max(chars.count, 1))
+                    for (index, ch) in chars.enumerated() {
+                        let text = ch as NSString
+                        let textSize = text.size(withAttributes: attributes)
+                        let top = height - CGFloat(index + 1) * lineHeight
+                        text.draw(at: NSPoint(x: x + floor((column - textSize.width) / 2),
+                                              y: top + floor((lineHeight - textSize.height) / 2) + 0.5),
+                                  withAttributes: attributes)
+                    }
+                    x += column + labelGap
+
+                    for (barIndex, ratio) in group.ratios.enumerated() {
+                        let barX = x + CGFloat(barIndex) * (barWidth + barGap)
+                        let color = group.available
+                            ? DiskProbe.levelColor(usedRatio: ratio)
+                            : NSColor.secondaryLabelColor
+
+                        let outline = NSBezierPath(roundedRect: NSRect(x: barX + 0.5, y: 0.5,
+                                                                      width: barWidth - 1, height: height - 1),
+                                                   xRadius: radius, yRadius: radius)
+                        outline.lineWidth = 1
+                        // 外框固定黑白：跟随菜单栏明暗自动取 labelColor（深色菜单栏白框、浅色黑框）
+                        NSColor.labelColor.withAlphaComponent(group.available ? 0.55 : 0.3).setStroke()
+                        outline.stroke()
+
+                        if group.available {
+                            let innerHeight = height - inset * 2
+                            let filledHeight = max(2.5, innerHeight * CGFloat(min(max(ratio, 0), 1)))
+                            color.setFill()
+                            NSBezierPath(roundedRect: NSRect(x: barX + inset, y: inset,
+                                                            width: barWidth - inset * 2, height: filledHeight),
+                                         xRadius: 2.2, yRadius: 2.2).fill()
+                        }
+                    }
+
+                    x += CGFloat(group.ratios.count) * barWidth
+                        + CGFloat(group.ratios.count - 1) * barGap
+                    if groupIndex < groups.count - 1 { x += groupGap }
+                }
+
+                // 网络：上上传、下下载，在固定宽度块内居中
+                x += netGap
+                let netAttrs: [NSAttributedString.Key: Any] = [
+                    .font: netFont,
+                    .foregroundColor: NSColor.labelColor.withAlphaComponent(0.9)
+                ]
+                let lineHeight = height / 2
+                func drawCenter(_ text: String, centerY: CGFloat) {
+                    let string = text as NSString
+                    let size = string.size(withAttributes: netAttrs)
+                    string.draw(at: NSPoint(x: x + floor((netWidth - size.width) / 2),
+                                            y: centerY - size.height / 2),
+                                withAttributes: netAttrs)
+                }
+                let upText = self.model.netText(self.model.netUp)
+                let downText = self.model.netText(self.model.netDown)
+                drawCenter(upText, centerY: height - lineHeight / 2)
+                drawCenter(downText, centerY: lineHeight / 2)
+
+                // 功率：图标 + 数字。充电功率在左，实时功率在右，市电时只有实时功率
+                x += netGap + netWidth + 3
+                let powerAttrs: [NSAttributedString.Key: Any] = [
+                    .font: powerFont,
+                    .foregroundColor: NSColor.labelColor
+                ]
+                // 图标按墨迹边界绘制：右边缘到数字的距离固定，不会因符号自带留白而忽远忽近
+                func drawIcon(_ icon: MenuIcon?, gap: CGFloat) {
+                    guard let icon else { return }
+                    let iconY = (height - icon.ink.height) / 2 - icon.ink.minY
+                    icon.image.draw(in: NSRect(x: x - icon.ink.minX, y: iconY,
+                                               width: icon.image.size.width,
+                                               height: icon.image.size.height))
+                    x += icon.ink.width + gap
+                }
+                func drawNumber(_ text: String, slot: CGFloat) {
+                    let string = text as NSString
+                    let size = string.size(withAttributes: powerAttrs)
+                    string.draw(at: NSPoint(x: x, y: (height - size.height) / 2),
+                                withAttributes: powerAttrs)
+                    x += slot
+                }
+                if hasCharge {
+                    drawIcon(plugIcon, gap: iconGap)
+                    drawNumber(chargeText, slot: chargeSlot)
+                    x += 6
+                }
+                drawIcon(boltIcon, gap: iconGap)
+                drawNumber(realtimeText, slot: realtimeSlot)
+            }
+            return true
+        }
+        return image
+    }
+
+    private var lastBarsKey: String = ""
+    private var cachedBars: NSImage?
+    private var lastTitleText: String = ""
+
+    /// 菜单栏图标 + 它的墨迹范围（点坐标），用于按"看得见的边缘"排版
+    private struct MenuIcon {
+        let image: NSImage
+        let ink: NSRect
+    }
+    private var menuIconCache: [String: MenuIcon] = [:]
+
+    private func menuIcon(_ kind: String, dark: Bool) -> MenuIcon? {
+        let key = "\(kind)-\(dark ? "w" : "b")"
+        if let cached = menuIconCache[key] { return cached }
+        guard let image = powerIcon(kind, color: dark ? .white : .black) else { return nil }
+        let icon = MenuIcon(image: image, ink: inkBounds(of: image))
+        menuIconCache[key] = icon
+        return icon
+    }
+
+    /// 扫一遍位图透明度，得到实际着色像素的包围盒（SF Symbol 自带留白不算）
+    private func inkBounds(of image: NSImage) -> NSRect {
+        let fallback = NSRect(origin: .zero, size: image.size)
+        guard let rep = image.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
+              let data = rep.bitmapData, rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return fallback }
+        let pw = rep.pixelsWide, ph = rep.pixelsHigh
+        let bpr = rep.bytesPerRow, spp = rep.samplesPerPixel
+        var minX = pw, maxX = -1, minY = ph, maxY = -1
+        for y in 0..<ph {
+            for x in 0..<pw where data[y * bpr + x * spp + 3] > 12 {
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+            }
+        }
+        guard maxX >= minX, maxY >= minY else { return fallback }
+        let sx = image.size.width / CGFloat(pw)
+        let sy = image.size.height / CGFloat(ph)
+        // 位图 y 自上而下，绘制坐标自下而上
+        let left = CGFloat(minX) * sx
+        let right = CGFloat(maxX + 1) * sx
+        let bottom = CGFloat(ph - maxY - 1) * sy
+        let top = CGFloat(ph - minY) * sy
+        return NSRect(x: left, y: bottom, width: right - left, height: top - bottom)
+    }
+
+    /// 菜单栏用的图标：和面板里同一套 SF Symbol（⚡ bolt.fill / 🔌 powerplug），
+    /// 颜色按深/浅色自动取白或黑；闪电额外做一步"圆角化"让尖角更柔和
+    private func powerIcon(_ kind: String, color: NSColor) -> NSImage? {
+        let name = kind == "bolt" ? "bolt.fill" : "powerplug.fill"
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return nil }
+        let box = NSSize(width: ceil(symbol.size.width), height: ceil(symbol.size.height))
+        // 闪电实心较厚，圆角可以给足；插头的插脚细，圆角小一点，避免被侵蚀成一团
+        let radius = kind == "bolt" ? 4 : 2
+        if let rounded = roundedSymbol(symbol, box: box, color: color, radius: radius) {
+            return rounded
+        }
+        guard let rep = renderSymbol(symbol, box: box, scale: 2) else { return nil }
+        let image = NSImage(size: box)
+        image.addRepresentation(rep)
+        image.isTemplate = false
+        return image
+    }
+
+    private func renderSymbol(_ symbol: NSImage, box: NSSize, scale: CGFloat) -> NSBitmapImageRep? {
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil,
+                                         pixelsWide: Int(box.width * scale),
+                                         pixelsHigh: Int(box.height * scale),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                         isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        rep.size = box
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        symbol.draw(in: NSRect(origin: .zero, size: box))
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    /// 把符号做"模糊后取阈值"的形态学圆角化：凸角变圆，尖角收掉一点，再降采样成 2x 图
+    private func roundedSymbol(_ symbol: NSImage, box: NSSize, color: NSColor, radius r: Int) -> NSImage? {
+        let scale: CGFloat = 4
+        guard let src = renderSymbol(symbol, box: box, scale: scale),
+              let data = src.bitmapData else { return nil }
+        let w = src.pixelsWide, h = src.pixelsHigh, bpr = src.bytesPerRow, spp = src.samplesPerPixel
+        var cov = [Float](repeating: 0, count: w * h)
+        for y in 0..<h {
+            for x in 0..<w {
+                cov[y * w + x] = Float(data[y * bpr + x * spp + 3]) / 255
+            }
+        }
+        let blurred = boxBlur(boxBlur(cov, w: w, h: h, r: r), w: w, h: h, r: r)
+        let mask = blurred.map { $0 > 0.5 }
+
+        let w2 = Int(box.width * 2), h2 = Int(box.height * 2)
+        guard let out = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w2, pixelsHigh: h2,
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                         isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0),
+              let outData = out.bitmapData else { return nil }
+        out.size = box
+        let rgb = color.usingColorSpace(.deviceRGB) ?? color
+        for y in 0..<h2 {
+            for x in 0..<w2 {
+                var hits = 0
+                for dy in 0..<2 {
+                    for dx in 0..<2 {
+                        let sx = min(x * 2 + dx, w - 1), sy = min(y * 2 + dy, h - 1)
+                        if mask[sy * w + sx] { hits += 1 }
+                    }
+                }
+                let a = Float(hits) / 4
+                let o = y * out.bytesPerRow + x * 4
+                outData[o] = UInt8(Float(rgb.redComponent) * a * 255)
+                outData[o + 1] = UInt8(Float(rgb.greenComponent) * a * 255)
+                outData[o + 2] = UInt8(Float(rgb.blueComponent) * a * 255)
+                outData[o + 3] = UInt8(a * 255)
+            }
+        }
+        let image = NSImage(size: box)
+        image.addRepresentation(out)
+        image.isTemplate = false
+        return image
+    }
+
+    private func boxBlur(_ src: [Float], w: Int, h: Int, r: Int) -> [Float] {
+        guard r > 0, w > 0, h > 0 else { return src }
+        var out = [Float](repeating: 0, count: w * h)
+        let denom = Float(2 * r + 1)
+        var line = [Float](repeating: 0, count: max(w, h))
+        // 水平
+        for y in 0..<h {
+            var acc: Float = 0
+            for x in -r...r { acc += src[y * w + min(max(x, 0), w - 1)] }
+            for x in 0..<w {
+                line[x] = acc / denom
+                let add = min(x + r + 1, w - 1), sub = max(x - r, 0)
+                acc += src[y * w + add] - src[y * w + sub]
+            }
+            for x in 0..<w { out[y * w + x] = line[x] }
+        }
+        // 垂直
+        let tmp = out
+        var out2 = [Float](repeating: 0, count: w * h)
+        for x in 0..<w {
+            var acc: Float = 0
+            for y in -r...r { acc += tmp[min(max(y, 0), h - 1) * w + x] }
+            for y in 0..<h {
+                line[y] = acc / denom
+                let add = min(y + r + 1, h - 1), sub = max(y - r, 0)
+                acc += tmp[add * w + x] - tmp[sub * w + x]
+            }
+            for y in 0..<h { out2[y * w + x] = line[y] }
+        }
+        return out2
+    }
+
+    private func updateStatusTitle() {
+        guard let button = statusItem.button else { return }
+
+        let appearance = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])?.rawValue ?? ""
+        let diskKey = model.disks.map { "\($0.id):\($0.usedRatio)" }.joined(separator: ",")
+        let barsKey = [model.numberText(model.watts), "\(model.chargeWatts ?? -1)",
+                       model.netUpText, model.netDownText,
+                       model.cpuPercentText, model.memoryText, diskKey, appearance,
+                       String(describing: barOrder)].joined(separator: "|")
+
+        // 内容没变就直接复用上次画好的图标，避免每秒重绘整条菜单栏图形
+        if cachedBars == nil || barsKey != lastBarsKey {
+            lastBarsKey = barsKey
+            let bars = menuBarImage()
+            cachedBars = bars
+            button.image = bars
+            button.title = ""
+            button.imagePosition = .imageOnly
+            if let bars = bars, abs(statusItem.length - (bars.size.width + 2)) > 0.5 {
+                statusItem.length = bars.size.width + 2
+            }
+        }
+        lastTitleText = ""
+    }
+    @objc private func screenDidSleep() {
+        model.pauseTimers()
+    }
+
+    @objc private func screenDidWake() {
+        model.resumeTimers()
+        updateStatusTitle()
+    }
+
+    @objc private func handleClick() {
+        guard let event = NSApp.currentEvent else { return }
+        if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            showMenu()
+        } else {
+            togglePopover()
+        }
+    }
+
+    // MARK: - 图标随外观切换
+
+    @objc private func appearanceChanged() {
+        updateAppIcon()
+    }
+
+    private func updateAppIcon() {
+        // 保留空实现：图标交由 Assets.car 的 Aqua / DarkAqua 变体决定
+    }
+
+    private func togglePopover() {
+        guard let button = statusItem.button else { return }
+        if popover.isShown {
+            popover.performClose(nil)
+        } else {
+            host.view.layoutSubtreeIfNeeded()
+            model.refreshPortsIfNeeded()
+            popover.contentSize = host.view.fittingSize
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    @objc private func statusItemClicked(_ sender: Any?) {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || (event?.modifierFlags.contains(.control) ?? false) {
+            showMenu()
+        } else {
+            togglePopover()
+        }
+    }
+
+    private func makeMenuPanel() -> MenuPanelView {
+        MenuPanelView(
+            model: model,
+            history: model.energyHistory(),
+            loginOn: isLoginItemEnabled,
+            barOrder: barOrder,
+            onOpenDetail: { [weak self] in self?.togglePopover() },
+            onToggleLogin: { [weak self] in self?.menuToggleLogin() },
+            onSetInterval: { [weak self] v in
+                self?.model.interval = v
+                UserDefaults.standard.set(v, forKey: "refreshInterval")
+            },
+            onSetPrecision: { [weak self] p in
+                self?.model.precision = p
+                self?.updateStatusTitle()
+            },
+            onSetOrder: { [weak self] order in
+                self?.barOrder = order
+                BarGroup.save(order)
+                self?.updateStatusTitle()
+            },
+            onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
+            onAbout: { [weak self] in self?.menuAbout() },
+            onQuit: { [weak self] in self?.menuQuit() }
+        )
+    }
+
+    private func showMenu() {
+        guard let button = statusItem.button else { return }
+        // 主面板与右键玻璃面板互斥，不同时叠着
+        if popover.isShown { popover.performClose(nil) }
+        if menuPopover.isShown { menuPopover.performClose(nil); return }
+
+        menuHost.rootView = makeMenuPanel()
+        menuHost.view.layoutSubtreeIfNeeded()
+        menuPopover.contentSize = menuHost.view.fittingSize
+        menuPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func menuOpenDetail() { togglePopover() }
+    @objc private func menuQuit() { NSApp.terminate(nil) }
+
+    @objc private func menuSetPrecision(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String, let p = DisplayPrecision(rawValue: raw) {
+            model.precision = p
+            updateStatusTitle()
+        }
+    }
+
+    @objc private func menuSetBarOrder(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        let order = raw.split(separator: ",").compactMap { BarGroup(rawValue: String($0)) }
+        guard order.count == BarGroup.allCases.count else { return }
+        barOrder = order
+        BarGroup.save(order)
+        updateStatusTitle()
+    }
+
+    @objc private func menuSetInterval(_ sender: NSMenuItem) {
+        if let value = sender.representedObject as? Double {
+            model.interval = value
+            UserDefaults.standard.set(value, forKey: "refreshInterval")
+        }
+    }
+
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    private func checkUpdate(silent: Bool) {
+        UpdateChecker.shared.check { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let rel):
+                guard versionNewer(rel.version, than: self.appVersion) else {
+                    if !silent { self.showLatest() }
+                    return
+                }
+                // 静默检查跳过用户明确忽略过的版本；手动检查仍会提示
+                if silent,
+                   UserDefaults.standard.string(forKey: "skippedUpdateVersion") == rel.version {
+                    return
+                }
+                self.promptUpdate(rel)
+            case .failure(let error):
+                if !silent { self.showUpdateFail(error) }
+            }
+        }
+    }
+
+    private func promptUpdate(_ rel: RemoteRelease) {
+        let alert = NSAlert()
+        alert.messageText = "发现新版本 v\(rel.version)"
+        let notes = rel.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        alert.informativeText = notes.isEmpty ? "是否立即下载并安装？" : notes + "\n\n是否立即下载并安装？"
+        alert.addButton(withTitle: "立即更新")
+        alert.addButton(withTitle: "稍后")
+        alert.addButton(withTitle: "跳过此版本")
+        let choice = alert.runModal()
+        if choice == .alertFirstButtonReturn {
+            UpdateInstaller.shared.begin(rel)
+        } else if choice == .alertThirdButtonReturn {
+            UserDefaults.standard.set(rel.version, forKey: "skippedUpdateVersion")
+        }
+    }
+
+    private func showLatest() {
+        let alert = NSAlert()
+        alert.messageText = "小电表已是最新版本"
+        alert.informativeText = "当前版本 v\(appVersion)"
+        alert.addButton(withTitle: "好")
+        alert.runModal()
+    }
+
+    private func showUpdateFail(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = "检查更新失败"
+        alert.informativeText = error.localizedDescription
+        alert.addButton(withTitle: "好")
+        alert.runModal()
+    }
+
+    @objc private func menuAbout() {
+        let alert = NSAlert()
+        alert.messageText = "小电表 " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+        alert.informativeText = "菜单栏实时显示整机功耗（瓦特）。数据读取自 Apple SMC 电源传感器，含 CPU、GPU、内存、硬盘与接口的整体功耗，无需管理员权限。今日累计耗电按采样值积分估算。硬盘区展示读写速度、本次开机读写总量，内置 NVMe 盘另附温度、健康度、通电小时、电源循环、异常关机、严重警告与出厂累计读写。菜单栏另有 CPU / RAM / SSD 三组量柱，每 1 分钟刷新，顺序可在右键菜单调整。"
+        alert.addButton(withTitle: "好")
+        alert.runModal()
+    }
+
+    private var isLoginItemEnabled: Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    @objc private func menuToggleLogin() {
+        do {
+            if isLoginItemEnabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "设置开机自启动失败"
+            alert.informativeText = error.localizedDescription
+            alert.addButton(withTitle: "好")
+            alert.runModal()
+        }
+    }
+
+    private func openLoginItemsSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+// MARK: - 入口
+
+let dumpMode = CommandLine.arguments.contains("--dump")
+
+if dumpMode {
+    let reader = SMCReader()
+    print("AppleSMC open: \(reader.isOpen)")
+    for i in 1...5 {
+        let p = reader.readFloat("PSTR")
+        let t = PowerProbe.batteryTelemetryWatts()
+        print(String(format: "sample %d  PSTR=%@  telemetry=%d mW", i,
+                     p.map { String(format: "%.2f W", $0) } ?? "nil",
+                     Int((t ?? 0) * 1000)))
+        fflush(stdout)
+        sleep(1)
+    }
+    exit(0)
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
