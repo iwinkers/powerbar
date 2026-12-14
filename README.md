@@ -29,7 +29,7 @@ macOS 菜单栏常驻的整机功耗与硬件监控工具：实时功率、充�
 
 ## 下载安装
 
-前往 [Releases](https://github.com/iwinkers/powerbar/releases) 下载最新的 `小电表-<版本>.dmg`，打开后把「小电表」拖入 Applications 文件夹。
+前往 [Releases](https://github.com/iwinkers/powerbar/releases) 下载最新的 `PowerBar-<版本>.dmg`，打开后把「小电表」拖入 Applications 文件夹。
 
 > 本 App 为本地自签名、未做公证。首次打开若提示「无法验证开发者」，在 **系统设置 › 隐私与安全性** 中点「仍要打开」即可。
 
