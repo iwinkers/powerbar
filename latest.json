@@ -1,7 +1,7 @@
 {
-  "version": "1.40.3",
-  "build": 70,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.3/PowerBar-1.40.3.dmg",
-  "notes": "放大功率单位与市电字号；重复打印机去重；USB 设备补链路速率；主色调为暖橙。",
+  "version": "1.40.4",
+  "build": 71,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.4/PowerBar-1.40.4.dmg",
+  "notes": "修复同一台打印机被 USB 与网络列表重复列出的问题，USB 实体行优先。",
   "releasedAt": "2026-12-16"
 }

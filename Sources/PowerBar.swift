@@ -937,28 +937,42 @@ enum PortProbe {
         return "1.5 Mbps"
     }
 
-    /// 同一台打印机既被 USB 枚举、又出现在网络打印机列表时，只保留一条
+    /// 同一台打印机既被 USB 枚举、又出现在 CUPS/网络列表时，只保留一条（USB 实体行优先）
     private static func dedupePrinters(_ items: [PortItem]) -> [PortItem] {
         let printers = items.filter { $0.icon == "printer" }
         let rest = items.filter { $0.icon != "printer" }
         var kept: [PortItem] = []
         for p in printers {
-            let key = printerKey(p)
-            let duplicated = kept.contains { existing in
-                let other = printerKey(existing)
-                return !key.isEmpty && !other.isEmpty && (other.contains(key) || key.contains(other))
+            let core = printerCore(p)
+            let dupIndex = kept.firstIndex { existing in
+                let other = printerCore(existing)
+                return !core.isEmpty && !other.isEmpty && (other.contains(core) || core.contains(other))
             }
-            if !duplicated { kept.append(p) }
+            guard let idx = dupIndex else { kept.append(p); continue }
+            // 已存的是网络离线队列、新条目是 USB 实体行时，换成实体行
+            let existing = kept[idx]
+            if existing.detail.hasPrefix("网络连接"), !p.detail.hasPrefix("网络连接") {
+                kept[idx] = p
+            }
         }
         return rest + kept
     }
 
-    /// 打印机型号键：只保留 ASCII 字母数字，去掉尾部序列号数字
-    private static func printerKey(_ item: PortItem) -> String {
-        var raw = (item.title + " " + item.detail).lowercased()
-        raw = raw.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        while let last = raw.last, last.isNumber { raw.removeLast() }
-        return raw
+    /// 打印机型号核心：去掉品牌、状态、速率等噪音词与序列号数字，仅留型号用于比对
+    private static func printerCore(_ item: PortItem) -> String {
+        let stop: Set<String> = ["printer", "network", "connection", "offline", "idle",
+            "printing", "stopped", "connected", "usb", "serial", "local", "huawei", "hp",
+            "canon", "epson", "brother", "xerox", "dell", "samsung", "lenovo", "mbps",
+            "gbps", "audio", "hub", "laserjet", "deskjet"]
+        let raw = (item.title + " " + item.detail).lowercased()
+        let words = raw.components(separatedBy: CharacterSet.alphanumerics.inverted)
+        var tokens: [String] = []
+        for var w in words {
+            w = w.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            while let last = w.last, last.isNumber { w.removeLast() }
+            if w.count >= 2, !stop.contains(w) { tokens.append(w) }
+        }
+        return tokens.joined()
     }
 
     private static func usbLabel(_ product: String) -> String {
