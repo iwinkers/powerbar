@@ -1,7 +1,7 @@
 {
-  "version": "1.40.0",
-  "build": 67,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.0/PowerBar-1.40.0.dmg",
-  "notes": "新增内置更新检查：启动自动比对远端版本，可一键下载覆盖安装。",
-  "releasedAt": "2026-12-15"
+  "version": "1.40.1",
+  "build": 68,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.1/PowerBar-1.40.1.dmg",
+  "notes": "更新应用图标：浅色／深色双主题 mascot 图标，随系统外观自动切换。",
+  "releasedAt": "2026-12-16"
 }
