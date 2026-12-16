@@ -1267,7 +1267,7 @@ struct LiquidGlassBackground: View {
 
 /// 玻璃卡片：半透明叠加 + 高光描边 + 极轻投影
 struct GlassCard: ViewModifier {
-    var radius: CGFloat = 10
+    var radius: CGFloat = 12
     @Environment(\.colorScheme) private var scheme
 
     private var isDark: Bool { scheme == .dark }
@@ -1332,19 +1332,17 @@ struct DetailView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 12) {
             // 顶部：实时功耗 + 今日累计 / 数据源
             HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 5) {
                     // 实时功耗，带闪电图标
-                    HStack(alignment: .center, spacing: 7) {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                    HStack(alignment: .center, spacing: 8) {
+                        heroChip(icon: "bolt.fill", tint: .mint)
                         Text(model.numberText(model.watts))
-                            .font(.system(size: 36, weight: .semibold, design: .rounded))
+                            .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                        Text("W").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+                        Text("W").font(.system(size: 15, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
                     }
                     // 平均 / 高峰 / 最低 紧跟实时功耗
                     Text("平均 \(model.format(model.averageWatts)) · 高峰 \(model.format(model.peakWatts)) · 最低 \(model.format(model.minWatts))")
@@ -1354,12 +1352,10 @@ struct DetailView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     // 电源 / 充电功率
-                    HStack(alignment: .center, spacing: 7) {
-                        Image(systemName: "powerplug")
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                    HStack(alignment: .center, spacing: 8) {
+                        heroChip(icon: "powerplug", tint: Color.secondary)
                         Text(model.powerSourceText)
-                            .font(.system(size: 36, weight: .semibold, design: .rounded))
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
                             .foregroundStyle(.primary)
                             .monospacedDigit()
                             .lineLimit(1)
@@ -1377,7 +1373,7 @@ struct DetailView: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                     Text("本月 ≈ " + model.monthWhText)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                     Text(model.sourceLabel)
                         .font(.system(size: 10))
@@ -1394,41 +1390,29 @@ struct DetailView: View {
                            ratio: model.memoryUsage, detail: memoryDetail)
             }
 
-            // 网络：一行放完
-            HStack(spacing: 14) {
-                Text("↑ " + model.netUpText)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                Text("↓ " + model.netDownText)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .monospacedDigit()
-                    .lineLimit(1)
+            // 网络：胶囊标签
+            HStack(spacing: 8) {
+                netChip(arrow: "↑", text: model.netUpText)
+                netChip(arrow: "↓", text: model.netDownText)
                 Spacer(minLength: 4)
                 Text("网络 · 每 10 秒")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             }
 
-            // 接口与设备
-            HStack(spacing: 5) {
-                Text("接口与设备")
-                    .font(.system(size: 11, weight: .semibold))
-                Text("每天扫描一次")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
+            sectionHeader(icon: "cable.connector", title: "接口与设备", trailing: "每天扫描一次")
 
-            VStack(spacing: 5) {
+            VStack(spacing: 6) {
                 ForEach(model.ports) { port in
-                    HStack(spacing: 7) {
+                    HStack(spacing: 8) {
                         Image(systemName: port.icon)
-                            .font(.system(size: 11))
-                            .foregroundStyle(port.active ? Color.primary : Color.secondary)
-                            .frame(width: 14)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(port.active ? Color.mint : Color.secondary)
+                            .frame(width: 20, height: 20)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(port.active ? Color.mint.opacity(isDark ? 0.20 : 0.14) : Color.primary.opacity(0.07)))
                         Text(port.title)
-                            .font(.system(size: 11))
+                            .font(.system(size: 11, design: .rounded))
                             .lineLimit(1)
                         Spacer(minLength: 6)
                         Text(port.detail)
@@ -1443,18 +1427,7 @@ struct DetailView: View {
 
             Divider()
 
-            // 硬盘
-            HStack(spacing: 5) {
-                Text("硬盘")
-                    .font(.system(size: 11, weight: .semibold))
-                Text("填充为已占用")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("每 10 分钟刷新")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-            }
+            sectionHeader(icon: "internaldrive", title: "硬盘", trailing: "每 10 分钟刷新")
 
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(model.disks) { disk in
@@ -1470,6 +1443,45 @@ struct DetailView: View {
         .padding(15)
         .frame(width: 360)
         .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+
+    private func heroChip(icon: String, tint: Color) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 36, height: 36)
+            .background(Circle().fill(tint.opacity(isDark ? 0.20 : 0.14)))
+    }
+
+    private func sectionHeader(icon: String, title: String, trailing: String? = nil) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            Spacer(minLength: 4)
+            if let trailing {
+                Text(trailing)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func netChip(arrow: String, text: String) -> some View {
+        HStack(spacing: 3) {
+            Text(arrow)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Color.primary.opacity(0.07)))
     }
 }
 
@@ -1869,29 +1881,32 @@ struct SystemTile: View {
     let ratio: Double
     let detail: String
 
+    private var clamped: Double { min(max(ratio, 0), 1) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 2)
                 Text(value)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color(nsColor: DiskProbe.levelColor(usedRatio: clamped)))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(Color.primary.opacity(0.11))
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(Color(nsColor: DiskProbe.levelColor(usedRatio: min(max(ratio, 0), 1))))
-                        .frame(width: max(3, geo.size.width * CGFloat(min(max(ratio, 0), 1))))
+                    Capsule()
+                        .fill(Color.primary.opacity(0.10))
+                    Capsule()
+                        .fill(Color(nsColor: DiskProbe.levelColor(usedRatio: clamped)))
+                        .frame(width: max(4, geo.size.width * CGFloat(clamped)))
                 }
             }
-            .frame(height: 6)
+            .frame(height: 7)
             if !detail.isEmpty {
                 Text(detail)
                     .font(.system(size: 10.5))
@@ -1901,9 +1916,9 @@ struct SystemTile: View {
                     .minimumScaleFactor(0.7)
             }
         }
-        .padding(10)
+        .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(radius: 10)
+        .glassCard(radius: 14)
     }
 }
 
@@ -1917,13 +1932,16 @@ struct DiskRow: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .leading), count: 4)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 5) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: disk.isInternal ? "internaldrive" : "externaldrive")
-                    .font(.system(size: 12))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.primary.opacity(0.08)))
                 Text(disk.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 6)
@@ -1935,14 +1953,14 @@ struct DiskRow: View {
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(Color.primary.opacity(0.11))
-                    RoundedRectangle(cornerRadius: 3)
+                    Capsule()
+                        .fill(Color.primary.opacity(0.10))
+                    Capsule()
                         .fill(barColor)
-                        .frame(width: max(3, geo.size.width * CGFloat(disk.usedRatio)))
+                        .frame(width: max(4, geo.size.width * CGFloat(disk.usedRatio)))
                 }
             }
-            .frame(height: 5)
+            .frame(height: 6)
 
             if let smart = disk.smart {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
@@ -1973,8 +1991,8 @@ struct DiskRow: View {
                 }
             }
         }
-        .padding(9)
-        .glassCard(radius: 9)
+        .padding(11)
+        .glassCard(radius: 13)
     }
 
     private func metric(_ title: String, _ value: String, tint: Color? = nil) -> some View {

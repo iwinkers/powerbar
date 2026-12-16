@@ -1,7 +1,7 @@
 {
-  "version": "1.40.1",
-  "build": 68,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.1/PowerBar-1.40.1.dmg",
-  "notes": "更新应用图标：浅色／深色双主题 mascot 图标，随系统外观自动切换。",
+  "version": "1.40.2",
+  "build": 69,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.2/PowerBar-1.40.2.dmg",
+  "notes": "左键详情面板改为更可爱的圆角胶囊风格：胶囊进度条、圆形图标徽章、网络胶囊标签，配色更柔和。",
   "releasedAt": "2026-12-16"
 }
