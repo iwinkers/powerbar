@@ -1602,11 +1602,21 @@ struct MenuPanelView: View {
                     Button(order.map { $0.label }.joined(separator: " › ")) { onSetOrder(order) }
                 }
             } label: { rowLabel("量柱顺序") }
-            Button("检查更新") { onCheckUpdate() }
-
             Divider()
 
-            Button("关于 小电表") { onAbout() }
+            Button("检查更新") { onCheckUpdate() }
+
+            Button(action: onAbout) {
+                HStack {
+                    Text(versionText)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, 5)
+
             Button("退出 小电表") { onQuit() }
 
             Divider()
@@ -1640,6 +1650,13 @@ struct MenuPanelView: View {
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .semibold))
         }
+    }
+
+    /// 底部版本号行：小电表 1.40.5（build 72）
+    private var versionText: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return "小电表 \(v)（build \(b)）"
     }
 }
 

@@ -1,7 +1,7 @@
 {
-  "version": "1.40.4",
-  "build": 71,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.4/PowerBar-1.40.4.dmg",
-  "notes": "修复同一台打印机被 USB 与网络列表重复列出的问题，USB 实体行优先。",
+  "version": "1.40.5",
+  "build": 72,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.5/PowerBar-1.40.5.dmg",
+  "notes": "右键菜单底部：检查更新移到版本号上方，退出上方显示当前版本号。",
   "releasedAt": "2026-12-16"
 }
