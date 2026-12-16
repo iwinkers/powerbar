@@ -821,7 +821,7 @@ enum PortProbe {
                                           active: true))
                 }
             }
-            DispatchQueue.main.async { completion(items) }
+            DispatchQueue.main.async { completion(dedupePrinters(items)) }
         }
     }
 
@@ -870,12 +870,14 @@ enum PortProbe {
         let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
 
         var products: [String] = []
-        for line in text.components(separatedBy: "\n") {
-            guard let mark = line.range(of: "+-o ") else { continue }
-            let rest = line[mark.upperBound...]
-            let name = rest.split(separator: "@").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+        var speeds: [String: Int] = [:]
+        for block in text.components(separatedBy: "+-o ").dropFirst() {
+            let name = block.split(separator: "@").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
             if name.isEmpty || name == "Root" { continue }
-            if !products.contains(name) { products.append(name) }
+            if !products.contains(name) {
+                products.append(name)
+                speeds[name] = usbLinkSpeed(block)
+            }
         }
 
         // 一个 USB 外设都没有时不显示任何行，不留占位行
@@ -896,6 +898,10 @@ enum PortProbe {
             if label == "移动硬盘盒", !externalDisks.isEmpty {
                 detailText = detail + " \u{00B7} " + externalDisks.joined(separator: "、")
             }
+            let groupSpeeds = names.compactMap { speeds[$0] }
+            if let maxSpeed = groupSpeeds.max(), maxSpeed > 0 {
+                detailText += " \u{00B7} " + usbSpeedText(maxSpeed)
+            }
             let icon: String
             switch label {
             case "打印机": icon = "printer"
@@ -912,6 +918,47 @@ enum PortProbe {
             return PortItem(icon: icon, title: label,
                             detail: detailText, active: true)
         }
+    }
+
+    /// 从 ioreg 块解析 UsbLinkSpeed（bps），取不到返回 0
+    private static func usbLinkSpeed(_ block: String) -> Int {
+        guard let range = block.range(of: "\"UsbLinkSpeed\" = "),
+              let tail = block[range.upperBound...].split(separator: "\n").first else { return 0 }
+        let digits = tail.filter { $0.isNumber }
+        return Int(digits) ?? 0
+    }
+
+    /// bps → 可读 USB 链路速率
+    private static func usbSpeedText(_ bps: Int) -> String {
+        if bps >= 10_000_000_000 { return "10 Gbps" }
+        if bps >= 5_000_000_000 { return "5 Gbps" }
+        if bps >= 480_000_000 { return "480 Mbps" }
+        if bps >= 12_000_000 { return "12 Mbps" }
+        return "1.5 Mbps"
+    }
+
+    /// 同一台打印机既被 USB 枚举、又出现在网络打印机列表时，只保留一条
+    private static func dedupePrinters(_ items: [PortItem]) -> [PortItem] {
+        let printers = items.filter { $0.icon == "printer" }
+        let rest = items.filter { $0.icon != "printer" }
+        var kept: [PortItem] = []
+        for p in printers {
+            let key = printerKey(p)
+            let duplicated = kept.contains { existing in
+                let other = printerKey(existing)
+                return !key.isEmpty && !other.isEmpty && (other.contains(key) || key.contains(other))
+            }
+            if !duplicated { kept.append(p) }
+        }
+        return rest + kept
+    }
+
+    /// 打印机型号键：只保留 ASCII 字母数字，去掉尾部序列号数字
+    private static func printerKey(_ item: PortItem) -> String {
+        var raw = (item.title + " " + item.detail).lowercased()
+        raw = raw.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        while let last = raw.last, last.isNumber { raw.removeLast() }
+        return raw
     }
 
     private static func usbLabel(_ product: String) -> String {
@@ -1319,6 +1366,9 @@ struct DetailView: View {
 
     private var isDark: Bool { scheme == .dark }
 
+    /// 暖橙主色，呼应 mascot 桃色底
+    private let warmAccent = Color(red: 0.95, green: 0.58, blue: 0.28)
+
     private var memoryPercentText: String {
         String(format: "%.0f%%", model.memoryUsage * 100)
     }
@@ -1338,11 +1388,11 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     // 实时功耗，带闪电图标
                     HStack(alignment: .center, spacing: 8) {
-                        heroChip(icon: "bolt.fill", tint: .mint)
+                        heroChip(icon: "bolt.fill", tint: warmAccent)
                         Text(model.numberText(model.watts))
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                        Text("W").font(.system(size: 15, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                        Text("W").font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
                     }
                     // 平均 / 高峰 / 最低 紧跟实时功耗
                     Text("平均 \(model.format(model.averageWatts)) · 高峰 \(model.format(model.peakWatts)) · 最低 \(model.format(model.minWatts))")
@@ -1355,7 +1405,7 @@ struct DetailView: View {
                     HStack(alignment: .center, spacing: 8) {
                         heroChip(icon: "powerplug", tint: Color.secondary)
                         Text(model.powerSourceText)
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                            .font(.system(size: 36, weight: .bold, design: .rounded))
                             .foregroundStyle(.primary)
                             .monospacedDigit()
                             .lineLimit(1)
@@ -1407,10 +1457,10 @@ struct DetailView: View {
                     HStack(spacing: 8) {
                         Image(systemName: port.icon)
                             .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(port.active ? Color.mint : Color.secondary)
+                            .foregroundStyle(port.active ? warmAccent : Color.secondary)
                             .frame(width: 20, height: 20)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(port.active ? Color.mint.opacity(isDark ? 0.20 : 0.14) : Color.primary.opacity(0.07)))
+                                .fill(port.active ? warmAccent.opacity(isDark ? 0.22 : 0.15) : Color.primary.opacity(0.07)))
                         Text(port.title)
                             .font(.system(size: 11, design: .rounded))
                             .lineLimit(1)

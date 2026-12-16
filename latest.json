@@ -1,7 +1,7 @@
 {
-  "version": "1.40.2",
-  "build": 69,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.2/PowerBar-1.40.2.dmg",
-  "notes": "左键详情面板改为更可爱的圆角胶囊风格：胶囊进度条、圆形图标徽章、网络胶囊标签，配色更柔和。",
+  "version": "1.40.3",
+  "build": 70,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.3/PowerBar-1.40.3.dmg",
+  "notes": "放大功率单位与市电字号；重复打印机去重；USB 设备补链路速率；主色调为暖橙。",
   "releasedAt": "2026-12-16"
 }
