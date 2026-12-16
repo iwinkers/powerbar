@@ -241,7 +241,108 @@ struct DiskInfo: Identifiable, Equatable {
     var totalText: String { DiskProbe.format(total) }
 }
 
+// MARK: - 主题配色
+struct Theme: Equatable {
+    let id: String
+    let name: String
+    let lightAccent: NSColor
+    let darkAccent: NSColor
+    let low: NSColor
+    let mid: NSColor
+    let high: NSColor
+
+    func accent(forDark dark: Bool) -> NSColor { dark ? darkAccent : lightAccent }
+}
+
+enum ThemeManager {
+    static let presets: [Theme] = [
+        Theme(id: "mint", name: "薄荷绿",
+              lightAccent: NSColor(red: 0.22, green: 0.55, blue: 0.51, alpha: 1),
+              darkAccent: NSColor(red: 0.45, green: 0.78, blue: 0.72, alpha: 1),
+              low: NSColor(red: 0.30, green: 0.62, blue: 0.56, alpha: 1),
+              mid: NSColor(red: 0.85, green: 0.63, blue: 0.36, alpha: 1),
+              high: NSColor(red: 0.86, green: 0.40, blue: 0.36, alpha: 1)),
+        Theme(id: "lavender", name: "薰衣草紫",
+              lightAccent: NSColor(red: 0.50, green: 0.40, blue: 0.74, alpha: 1),
+              darkAccent: NSColor(red: 0.74, green: 0.66, blue: 0.90, alpha: 1),
+              low: NSColor(red: 0.62, green: 0.56, blue: 0.84, alpha: 1),
+              mid: NSColor(red: 0.78, green: 0.56, blue: 0.74, alpha: 1),
+              high: NSColor(red: 0.88, green: 0.44, blue: 0.54, alpha: 1)),
+        Theme(id: "peach", name: "蜜桃粉",
+              lightAccent: NSColor(red: 0.80, green: 0.38, blue: 0.45, alpha: 1),
+              darkAccent: NSColor(red: 0.96, green: 0.66, blue: 0.70, alpha: 1),
+              low: NSColor(red: 0.93, green: 0.78, blue: 0.45, alpha: 1),
+              mid: NSColor(red: 0.90, green: 0.55, blue: 0.55, alpha: 1),
+              high: NSColor(red: 0.88, green: 0.36, blue: 0.44, alpha: 1)),
+        Theme(id: "babyblue", name: "婴儿蓝",
+              lightAccent: NSColor(red: 0.24, green: 0.50, blue: 0.76, alpha: 1),
+              darkAccent: NSColor(red: 0.62, green: 0.80, blue: 0.96, alpha: 1),
+              low: NSColor(red: 0.35, green: 0.70, blue: 0.60, alpha: 1),
+              mid: NSColor(red: 0.35, green: 0.62, blue: 0.88, alpha: 1),
+              high: NSColor(red: 0.88, green: 0.46, blue: 0.48, alpha: 1)),
+        Theme(id: "sun", name: "暖阳黄",
+              lightAccent: NSColor(red: 0.76, green: 0.52, blue: 0.20, alpha: 1),
+              darkAccent: NSColor(red: 0.95, green: 0.74, blue: 0.42, alpha: 1),
+              low: NSColor(red: 0.85, green: 0.68, blue: 0.32, alpha: 1),
+              mid: NSColor(red: 0.80, green: 0.55, blue: 0.30, alpha: 1),
+              high: NSColor(red: 0.84, green: 0.38, blue: 0.34, alpha: 1)),
+    ]
+
+    static var currentID: String {
+        UserDefaults.standard.string(forKey: "themeId") ?? "babyblue"
+    }
+
+    static var current: Theme {
+        let id = currentID
+        if id == "custom", let c = customColor() { return customTheme(c) }
+        return presets.first { $0.id == id } ?? presets[3]
+    }
+
+    static func applyPreset(_ id: String) {
+        UserDefaults.standard.set(id, forKey: "themeId")
+    }
+
+    static func customColor() -> NSColor? {
+        guard let arr = UserDefaults.standard.array(forKey: "customAccent") as? [Double],
+              arr.count == 3 else { return nil }
+        return NSColor(red: CGFloat(arr[0]), green: CGFloat(arr[1]), blue: CGFloat(arr[2]), alpha: 1)
+    }
+
+    static func applyCustom(_ color: NSColor) {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        UserDefaults.standard.set([Double(rgb.redComponent), Double(rgb.greenComponent), Double(rgb.blueComponent)],
+                                 forKey: "customAccent")
+        UserDefaults.standard.set("custom", forKey: "themeId")
+    }
+
+    private static func customTheme(_ color: NSColor) -> Theme {
+        let mid = blend(color, NSColor(red: 1, green: 0.85, blue: 0.55, alpha: 1), 0.35)
+        return Theme(id: "custom", name: "自定义",
+                     lightAccent: color, darkAccent: color,
+                     low: color, mid: mid,
+                     high: NSColor(red: 0.88, green: 0.36, blue: 0.44, alpha: 1))
+    }
+
+    private static func blend(_ a: NSColor, _ b: NSColor, _ f: CGFloat) -> NSColor {
+        let ar = a.redComponent, ag = a.greenComponent, ab = a.blueComponent
+        let br = b.redComponent, bg = b.greenComponent, bb = b.blueComponent
+        return NSColor(red: ar + (br - ar) * f, green: ag + (bg - ag) * f, blue: ab + (bb - ab) * f, alpha: 1)
+    }
+
+    /// 按“已占用比例”分级配色，颜色随当前主题
+    static func levelColor(usedRatio: Double) -> NSColor {
+        let t = current
+        if usedRatio >= 0.90 { return t.high }
+        if usedRatio >= 0.75 { return t.mid }
+        return t.low
+    }
+}
+
 enum DiskProbe {
+
+    static func levelColor(usedRatio: Double) -> NSColor {
+        ThemeManager.levelColor(usedRatio: usedRatio)
+    }
     private static let keys: Set<URLResourceKey> = [
         .volumeNameKey,
         .volumeTotalCapacityKey,
@@ -318,12 +419,7 @@ enum DiskProbe {
         return (raw.bytesRead, raw.bytesWritten, smart)
     }
 
-    /// 按“已占用比例”分级配色：<75% 薄荷、75%~90% 天蓝、≥90% 珊瑚粉（奶蓝薄荷系）
-    static func levelColor(usedRatio: Double) -> NSColor {
-        if usedRatio >= 0.90 { return NSColor(red: 0.88, green: 0.46, blue: 0.48, alpha: 1) }
-        if usedRatio >= 0.75 { return NSColor(red: 0.35, green: 0.62, blue: 0.88, alpha: 1) }
-        return NSColor(red: 0.35, green: 0.70, blue: 0.60, alpha: 1)
-    }
+
 
     static func format(_ bytes: Int64) -> String {
         let formatter = ByteCountFormatter()
@@ -454,6 +550,11 @@ final class PowerModel: ObservableObject {
         didSet {
             UserDefaults.standard.set(glassStrength, forKey: "glassStrength")
         }
+    }
+
+    /// 当前主题 id（预设 id 或 custom），持久化到本机
+    @Published var themeId: String = ThemeManager.currentID {
+        didSet { ThemeManager.applyPreset(themeId) }
     }
 
     func format(_ value: Double) -> String {
@@ -1380,9 +1481,9 @@ struct DetailView: View {
 
     private var isDark: Bool { scheme == .dark }
 
-    /// 奶蓝薄荷婴儿蓝主色；深色下提亮
+    /// 主题主色；随当前主题与深浅模式自适应
     private var accent: Color {
-        isDark ? Color(red: 0.62, green: 0.80, blue: 0.96) : Color(red: 0.24, green: 0.50, blue: 0.76)
+        Color(nsColor: ThemeManager.current.accent(forDark: isDark))
     }
 
     private var memoryPercentText: String {
@@ -1501,7 +1602,7 @@ struct DetailView: View {
                 }
             }
 
-            Text("右键图标：刷新频率 · 显示精度 · 量柱顺序 · 开机自启动 · 退出")
+            Text("右键图标：刷新频率 · 显示精度 · 量柱顺序 · 主题色 · 开机自启动 · 退出")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1557,11 +1658,13 @@ struct MenuPanelView: View {
     let history: [(month: String, wh: Double)]
     let loginOn: Bool
     let barOrder: [BarGroup]
-    let onOpenDetail: () -> Void
     let onToggleLogin: () -> Void
     let onSetInterval: (Double) -> Void
     let onSetPrecision: (DisplayPrecision) -> Void
     let onSetOrder: ([BarGroup]) -> Void
+    let themeId: String
+    let onSetTheme: (String) -> Void
+    let onPickCustom: () -> Void
     let onCheckUpdate: () -> Void
     let onAbout: () -> Void
     let onQuit: () -> Void
@@ -1587,7 +1690,6 @@ struct MenuPanelView: View {
 
             Divider()
 
-            Button { onOpenDetail() } label: { rowLabel("打开面板") }
             Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
             Menu {
                 ForEach(intervals, id: \.1) { t in
@@ -1604,6 +1706,24 @@ struct MenuPanelView: View {
                     Button(order.map { $0.label }.joined(separator: " › ")) { onSetOrder(order) }
                 }
             } label: { rowLabel("量柱顺序") }
+            Menu {
+                ForEach(ThemeManager.presets, id: \.id) { t in
+                    Button {
+                        onSetTheme(t.id)
+                    } label: {
+                        HStack(spacing: 7) {
+                            Circle().fill(Color(nsColor: t.lightAccent)).frame(width: 12, height: 12)
+                            Text(t.name)
+                            if themeId == t.id {
+                                Spacer()
+                                Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold))
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button("自定义…") { onPickCustom() }
+            } label: { rowLabel("主题色") }
             Divider()
 
             Button("检查更新") { onCheckUpdate() }
@@ -1649,12 +1769,10 @@ struct MenuPanelView: View {
         HStack {
             Text(text)
             Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
         }
     }
 
-    /// 底部版本号行：小电表 1.40.8（build 75）
+    /// 底部版本号行：小电表 1.40.9（build 76）
     private var versionText: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
@@ -2626,7 +2744,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let barsKey = [model.numberText(model.watts), "\(model.chargeWatts ?? -1)",
                        model.netUpText, model.netDownText,
                        model.cpuPercentText, model.memoryText, diskKey, appearance,
-                       String(describing: barOrder)].joined(separator: "|")
+                       String(describing: barOrder), model.themeId].joined(separator: "|")
 
         // 内容没变就直接复用上次画好的图标，避免每秒重绘整条菜单栏图形
         if cachedBars == nil || barsKey != lastBarsKey {
@@ -2698,7 +2816,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             history: model.energyHistory(),
             loginOn: isLoginItemEnabled,
             barOrder: barOrder,
-            onOpenDetail: { [weak self] in self?.togglePopover() },
             onToggleLogin: { [weak self] in self?.menuToggleLogin() },
             onSetInterval: { [weak self] v in
                 self?.model.interval = v
@@ -2713,6 +2830,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 BarGroup.save(order)
                 self?.updateStatusTitle()
             },
+            themeId: model.themeId,
+            onSetTheme: { [weak self] id in
+                self?.model.themeId = id
+                self?.updateStatusTitle()
+            },
+            onPickCustom: { [weak self] in self?.pickCustomTheme() },
             onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
             onAbout: { [weak self] in self?.menuAbout() },
             onQuit: { [weak self] in self?.menuQuit() }
@@ -2734,6 +2857,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func menuOpenDetail() { togglePopover() }
     @objc private func menuQuit() { NSApp.terminate(nil) }
+
+    private func pickCustomTheme() {
+        let panel = NSColorPanel.shared
+        panel.color = ThemeManager.current.accent(forDark: false)
+        panel.isContinuous = true
+        panel.setTarget(self)
+        panel.setAction(#selector(customThemeChanged(_:)))
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func customThemeChanged(_ sender: NSColorPanel) {
+        ThemeManager.applyCustom(sender.color)
+        model.themeId = "custom"
+        updateStatusTitle()
+    }
 
     @objc private func menuSetPrecision(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let p = DisplayPrecision(rawValue: raw) {
