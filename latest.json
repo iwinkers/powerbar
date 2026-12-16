@@ -1,7 +1,7 @@
 {
-  "version": "1.40.7",
-  "build": 74,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.7/PowerBar-1.40.7.dmg",
-  "notes": "配色改为葡萄奶冻薰衣草系：主色柔和薰衣草，用量条浅紫→粉紫→莓红。",
+  "version": "1.40.8",
+  "build": 75,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.8/PowerBar-1.40.8.dmg",
+  "notes": "配色改为奶蓝薄荷 baby 蓝系：主色婴儿蓝，点缀薄荷绿，用量条薄荷→天蓝→珊瑚粉。",
   "releasedAt": "2026-12-17"
 }

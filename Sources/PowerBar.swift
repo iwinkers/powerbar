@@ -318,11 +318,11 @@ enum DiskProbe {
         return (raw.bytesRead, raw.bytesWritten, smart)
     }
 
-    /// 按“已占用比例”分级配色：<75% 浅紫、75%~90% 粉紫、≥90% 莓红（葡萄奶冻薰衣草系）
+    /// 按“已占用比例”分级配色：<75% 薄荷、75%~90% 天蓝、≥90% 珊瑚粉（奶蓝薄荷系）
     static func levelColor(usedRatio: Double) -> NSColor {
-        if usedRatio >= 0.90 { return NSColor(red: 0.88, green: 0.44, blue: 0.54, alpha: 1) }
-        if usedRatio >= 0.75 { return NSColor(red: 0.78, green: 0.56, blue: 0.74, alpha: 1) }
-        return NSColor(red: 0.62, green: 0.56, blue: 0.84, alpha: 1)
+        if usedRatio >= 0.90 { return NSColor(red: 0.88, green: 0.46, blue: 0.48, alpha: 1) }
+        if usedRatio >= 0.75 { return NSColor(red: 0.35, green: 0.62, blue: 0.88, alpha: 1) }
+        return NSColor(red: 0.35, green: 0.70, blue: 0.60, alpha: 1)
     }
 
     static func format(_ bytes: Int64) -> String {
@@ -1380,9 +1380,9 @@ struct DetailView: View {
 
     private var isDark: Bool { scheme == .dark }
 
-    /// 葡萄奶冻薰衣草主色；深色下提亮
+    /// 奶蓝薄荷婴儿蓝主色；深色下提亮
     private var accent: Color {
-        isDark ? Color(red: 0.74, green: 0.66, blue: 0.90) : Color(red: 0.50, green: 0.40, blue: 0.74)
+        isDark ? Color(red: 0.62, green: 0.80, blue: 0.96) : Color(red: 0.24, green: 0.50, blue: 0.76)
     }
 
     private var memoryPercentText: String {
@@ -1654,7 +1654,7 @@ struct MenuPanelView: View {
         }
     }
 
-    /// 底部版本号行：小电表 1.40.7（build 74）
+    /// 底部版本号行：小电表 1.40.8（build 75）
     private var versionText: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
