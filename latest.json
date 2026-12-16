@@ -1,7 +1,7 @@
 {
-  "version": "1.40.5",
-  "build": 72,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.5/PowerBar-1.40.5.dmg",
-  "notes": "右键菜单底部：检查更新移到版本号上方，退出上方显示当前版本号。",
-  "releasedAt": "2026-12-16"
+  "version": "1.40.6",
+  "build": 73,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.6/PowerBar-1.40.6.dmg",
+  "notes": "配色改为图标同款柔和青绿主色，用量条低饱和青绿→琥珀→砖红。",
+  "releasedAt": "2026-12-17"
 }

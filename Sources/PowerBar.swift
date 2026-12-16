@@ -318,11 +318,11 @@ enum DiskProbe {
         return (raw.bytesRead, raw.bytesWritten, smart)
     }
 
-    /// 按“已占用比例”分级配色：<75% 绿、75%~90% 橙、≥90% 红
+    /// 按“已占用比例”分级配色：<75% 青绿、75%~90% 琥珀、≥90% 砖红（低饱和，贴合 mascot 色系）
     static func levelColor(usedRatio: Double) -> NSColor {
-        if usedRatio >= 0.90 { return .systemRed }
-        if usedRatio >= 0.75 { return .systemOrange }
-        return .systemGreen
+        if usedRatio >= 0.90 { return NSColor(red: 0.86, green: 0.40, blue: 0.36, alpha: 1) }
+        if usedRatio >= 0.75 { return NSColor(red: 0.85, green: 0.63, blue: 0.36, alpha: 1) }
+        return NSColor(red: 0.30, green: 0.62, blue: 0.56, alpha: 1)
     }
 
     static func format(_ bytes: Int64) -> String {
@@ -1380,8 +1380,10 @@ struct DetailView: View {
 
     private var isDark: Bool { scheme == .dark }
 
-    /// 暖橙主色，呼应 mascot 桃色底
-    private let warmAccent = Color(red: 0.95, green: 0.58, blue: 0.28)
+    /// 青绿主色，呼应 mascot 图标；深色下提亮
+    private var accent: Color {
+        isDark ? Color(red: 0.45, green: 0.78, blue: 0.72) : Color(red: 0.22, green: 0.55, blue: 0.51)
+    }
 
     private var memoryPercentText: String {
         String(format: "%.0f%%", model.memoryUsage * 100)
@@ -1402,7 +1404,7 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     // 实时功耗，带闪电图标
                     HStack(alignment: .center, spacing: 8) {
-                        heroChip(icon: "bolt.fill", tint: warmAccent)
+                        heroChip(icon: "bolt.fill", tint: accent)
                         Text(model.numberText(model.watts))
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
@@ -1471,10 +1473,10 @@ struct DetailView: View {
                     HStack(spacing: 8) {
                         Image(systemName: port.icon)
                             .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(port.active ? warmAccent : Color.secondary)
+                            .foregroundStyle(port.active ? accent : Color.secondary)
                             .frame(width: 20, height: 20)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(port.active ? warmAccent.opacity(isDark ? 0.22 : 0.15) : Color.primary.opacity(0.07)))
+                                .fill(port.active ? accent.opacity(isDark ? 0.22 : 0.15) : Color.primary.opacity(0.07)))
                         Text(port.title)
                             .font(.system(size: 11, design: .rounded))
                             .lineLimit(1)
