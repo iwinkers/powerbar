@@ -38,19 +38,19 @@ struct BatteryWidgetView: View {
 
     private var columns: [GridItem] {
         let count = family == .systemSmall ? 2 : 4
-        let spacing: CGFloat = family == .systemSmall ? 10 : 8
+        let spacing: CGFloat = family == .systemSmall ? 10 : 6
         return Array(repeating: GridItem(.flexible(), spacing: spacing), count: count)
     }
 
     var body: some View {
         let slots = (0..<slotCount).map { devices.indices.contains($0) ? devices[$0] : nil }
-        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 12 : 10) {
+        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 12 : 8) {
             ForEach(slots.indices, id: \.self) { i in
                 BatteryRing(device: slots[i])
             }
         }
-        .padding(.horizontal, family == .systemSmall ? 10 : 6)
-        .padding(.vertical, family == .systemSmall ? 10 : 8)
+        .padding(.horizontal, family == .systemSmall ? 10 : 4)
+        .padding(.vertical, family == .systemSmall ? 10 : 5)
         .containerBackground(for: .widget) {
             Color(.windowBackgroundColor)
         }
@@ -69,17 +69,18 @@ struct BatteryRing: View {
         return "\(level)%"
     }
 
-    private var ringSize: CGFloat { family == .systemSmall ? 44 : 50 }
+    private var ringSize: CGFloat { family == .systemSmall ? 46 : 52 }
+    private var ringWidth: CGFloat { family == .systemSmall ? 6 : 7 }
 
     var body: some View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .stroke(.secondary.opacity(0.18), lineWidth: 6)
+                    .stroke(.secondary.opacity(0.22), lineWidth: ringWidth)
                 if let level {
                     Circle()
                         .trim(from: 0, to: CGFloat(level) / 100)
-                        .stroke(.green, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .stroke(.green, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
                 if let device {
@@ -97,7 +98,7 @@ struct BatteryRing: View {
             .frame(width: ringSize, height: ringSize)
             if device != nil {
                 Text(levelText)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
             }

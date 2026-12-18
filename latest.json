@@ -1,7 +1,7 @@
 {
-  "version": "1.40.23",
-  "build": 90,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.23/PowerBar-1.40.23.dmg",
-  "notes": "离线的手机/手表/平板在 20 分钟宽限期内保留上次电量，不再一离线就清空成 --；微调桌面小组件圆环尺寸与行列间距，上下更透气。",
+  "version": "1.40.24",
+  "build": 91,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.24/PowerBar-1.40.24.dmg",
+  "notes": "按参考图放大电量圆环、百分比下移居中并放宽行列间距，左右更饱满、上下更透气。",
   "releasedAt": "2026-12-19"
 }
