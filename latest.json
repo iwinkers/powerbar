@@ -1,7 +1,7 @@
 {
-  "version": "1.40.12",
-  "build": 79,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.12/PowerBar-1.40.12.dmg",
-  "notes": "修复桌面电量小组件读不到快照、卡片空白无设备的问题：appex 沙盒内快照路径按进程身份区分，小组件读取自己容器 Documents。",
+  "version": "1.40.13",
+  "build": 80,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.13/PowerBar-1.40.13.dmg",
+  "notes": "左键面板移除设备电量列表，设备电量仅在桌面小组件圆环展示；后台采集与快照写入保持不变。",
   "releasedAt": "2026-12-18"
 }

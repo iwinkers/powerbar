@@ -1612,16 +1612,6 @@ struct DetailView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // 设备电量
-            if !model.devices.isEmpty {
-                sectionHeader(icon: "ipad.and.iphone", title: "设备电量", trailing: "每 2 分钟")
-                VStack(spacing: 6) {
-                    ForEach(model.devices) { device in
-                        deviceRow(device)
-                    }
-                }
-            }
-
             sectionHeader(icon: "cable.connector", title: "接口与设备", trailing: "每天扫描一次")
 
             VStack(spacing: 6) {
@@ -1665,38 +1655,6 @@ struct DetailView: View {
         .padding(15)
         .frame(width: 360)
         .background(LiquidGlassBackground(strength: model.glassStrength))
-    }
-
-    private func deviceRow(_ device: BatteryDevice) -> some View {
-        let offline = device.level == nil
-        return HStack(spacing: 8) {
-            Image(systemName: device.kind.symbol)
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(offline ? Color.secondary : accent)
-                .frame(width: 20, height: 20)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(offline ? Color.primary.opacity(0.07) : accent.opacity(isDark ? 0.22 : 0.15)))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(device.name)
-                    .font(.system(size: 11, design: .rounded))
-                    .lineLimit(1)
-                Text(device.transport)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            if device.isCharging {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(accent)
-            }
-            Text(device.levelText)
-                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(offline ? .secondary : .primary)
-        }
-        .opacity(offline ? 0.62 : 1)
     }
 
     private func heroChip(icon: String, tint: Color) -> some View {
