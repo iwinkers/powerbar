@@ -15,8 +15,6 @@ targets:
       - path: Sources/Shared
       - path: Resources/libimobiledevice
         type: folder
-      - path: Resources/AppIcon.icns
-        type: file
       - path: Resources/Assets.car
         type: file
       - path: Resources/zh_CN.lproj
@@ -26,12 +24,12 @@ targets:
       properties:
         CFBundleDisplayName: 小电表
         CFBundleName: 小电表
-        CFBundleShortVersionString: "1.40.13"
-        CFBundleVersion: "80"
+        CFBundleShortVersionString: "1.40.14"
+        CFBundleVersion: "81"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"
-        CFBundleIconFile: AppIcon
+        CFBundleIconName: AppIcon
         NSHumanReadableCopyright: 少年先生
     settings:
       base:
@@ -59,8 +57,8 @@ targets:
       properties:
         CFBundleDisplayName: 设备电量
         CFBundleName: PowerBarWidget
-        CFBundleShortVersionString: "1.40.13"
-        CFBundleVersion: "80"
+        CFBundleShortVersionString: "1.40.14"
+        CFBundleVersion: "81"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

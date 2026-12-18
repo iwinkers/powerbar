@@ -1,7 +1,7 @@
 {
-  "version": "1.40.13",
-  "build": 80,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.13/PowerBar-1.40.13.dmg",
-  "notes": "左键面板移除设备电量列表，设备电量仅在桌面小组件圆环展示；后台采集与快照写入保持不变。",
+  "version": "1.40.14",
+  "build": 81,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.14/PowerBar-1.40.14.dmg",
+  "notes": "修复图标不随系统深浅色切换：应用图标改由 Assets.car 浅/深双外观资产提供（CFBundleIconName），移除浅色独占的旧版 .icns 回退。",
   "releasedAt": "2026-12-18"
 }

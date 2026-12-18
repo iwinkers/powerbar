@@ -17,7 +17,6 @@
 		994DB43E0EFF0EE1C919A305 /* BatteryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712E63B950011E0B1D3E7B9E /* BatteryModel.swift */; };
 		B9BE447CFD5D80F0F5E48E47 /* MediaProbe.c in Sources */ = {isa = PBXBuildFile; fileRef = 80DB24CA9D514F0AF885DBE6 /* MediaProbe.c */; };
 		D0EF68D34F4F2A4E94E25607 /* Assets.car in Resources */ = {isa = PBXBuildFile; fileRef = 9EE60C14764B6D905250F925 /* Assets.car */; };
-		E1A4DB295AFC8628BC70D7F2 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 0A889B2B69DFD6F6419C1EBF /* AppIcon.icns */; };
 		EAC4BB075D93428382436970 /* BatteryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712E63B950011E0B1D3E7B9E /* BatteryModel.swift */; };
 		F171D8A0A450EEB83FF842F1 /* BatteryCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F4F75D9FEDF4CAE6472B22E /* BatteryCollector.swift */; };
 /* End PBXBuildFile section */
@@ -47,7 +46,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		0A889B2B69DFD6F6419C1EBF /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		0AB5EED472EF51AD490FCBA4 /* MediaProbe.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaProbe.h; sourceTree = "<group>"; };
 		1108F3C849F6E04C3C66E575 /* PowerBar-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "PowerBar-Bridging-Header.h"; sourceTree = "<group>"; };
 		2FACC2FAFB5DECDCF51F7430 /* PowerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerBar.swift; sourceTree = "<group>"; };
@@ -114,7 +112,6 @@
 		CE5740B85B54B602E1AD2018 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				0A889B2B69DFD6F6419C1EBF /* AppIcon.icns */,
 				9EE60C14764B6D905250F925 /* Assets.car */,
 				57C985580F03560F33B2EE7C /* libimobiledevice */,
 				8D8E091C538BD562C6B0C8CB /* zh_CN.lproj */,
@@ -226,7 +223,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E1A4DB295AFC8628BC70D7F2 /* AppIcon.icns in Resources */,
 				D0EF68D34F4F2A4E94E25607 /* Assets.car in Resources */,
 				142DC73A58D21D0967DD4658 /* libimobiledevice in Resources */,
 				2ECECFA47D702C9C6C12E6A4 /* zh_CN.lproj in Resources */,
