@@ -1,7 +1,7 @@
 {
-  "version": "1.40.18",
-  "build": 85,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.18/PowerBar-1.40.18.dmg",
-  "notes": "点击小组件可立即重采电量并刷新；快照更新后自动刷新小组件时间线。",
+  "version": "1.40.19",
+  "build": 86,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.19/PowerBar-1.40.19.dmg",
+  "notes": "修复桌面小组件中号卡片黑屏：移除导致渲染异常的深链修饰符，小组件视图回到已验证基线。",
   "releasedAt": "2026-12-19"
 }
