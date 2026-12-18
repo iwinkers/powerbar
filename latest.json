@@ -1,7 +1,7 @@
 {
-  "version": "1.40.17",
-  "build": 84,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.17/PowerBar-1.40.17.dmg",
-  "notes": "更新进度框增加取消按钮，可中止下载；优化小组件电量环横向留白与纵向间距。",
+  "version": "1.40.18",
+  "build": 85,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.18/PowerBar-1.40.18.dmg",
+  "notes": "点击小组件可立即重采电量并刷新；快照更新后自动刷新小组件时间线。",
   "releasedAt": "2026-12-19"
 }

@@ -50,6 +50,8 @@ struct BatteryWidgetView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
+        // 点击小组件经深链唤起主 App，立即重采电量并刷新
+        .widgetURL(URL(string: "powerbar://refresh")!)
         .containerBackground(for: .widget) {
             Color(.windowBackgroundColor)
         }

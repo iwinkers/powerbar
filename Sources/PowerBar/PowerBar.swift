@@ -3,6 +3,7 @@ import SwiftUI
 import Combine
 import ServiceManagement
 import IOKit
+import WidgetKit
 
 // MARK: - SMC 读取（整机功耗，无需管理员权限）
 
@@ -728,6 +729,8 @@ final class PowerModel: ObservableObject {
                 guard let self = self else { return }
                 self.devices = merged
                 SharedStore.save(BatterySnapshot(devices: merged, updatedAt: Date()))
+                // 快照更新后立即刷新桌面小组件时间线，避免等下一个 900 秒轮询周期
+                WidgetCenter.shared.reloadAllTimelines()
                 self.batteryCollecting = false
             }
         }
@@ -2435,6 +2438,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 立刻显示一次读数
         if model.watts > 0 {
             updateStatusTitle()
+        }
+    }
+
+    /// 小组件点击通过 powerbar://refresh 深链唤起：立即重采电量并刷新小组件时间线。
+    func application(_ app: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard url.host == "refresh" else { continue }
+            model.refreshDevices()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 

@@ -24,13 +24,17 @@ targets:
       properties:
         CFBundleDisplayName: 小电表
         CFBundleName: 小电表
-        CFBundleShortVersionString: "1.40.17"
-        CFBundleVersion: "84"
+        CFBundleShortVersionString: "1.40.18"
+        CFBundleVersion: "85"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"
         CFBundleIconName: AppIcon
         NSHumanReadableCopyright: 少年先生
+        CFBundleURLTypes:
+          - CFBundleURLName: com.shaonian.powerbar
+            CFBundleURLSchemes:
+              - powerbar
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shaonian.powerbar
@@ -42,6 +46,7 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Sources/PowerBar/PowerBar-Bridging-Header.h
         HEADER_SEARCH_PATHS: Sources/PowerBar
         SWIFT_VERSION: "5.0"
+        OTHER_LDFLAGS: -framework WidgetKit
     dependencies:
       - target: PowerBarWidget
         embed: true
@@ -57,8 +62,8 @@ targets:
       properties:
         CFBundleDisplayName: 设备电量
         CFBundleName: PowerBarWidget
-        CFBundleShortVersionString: "1.40.17"
-        CFBundleVersion: "84"
+        CFBundleShortVersionString: "1.40.18"
+        CFBundleVersion: "85"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
