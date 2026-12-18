@@ -1,7 +1,7 @@
 {
-  "version": "1.40.16",
-  "build": 83,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.16/PowerBar-1.40.16.dmg",
-  "notes": "右键面板移除刷新频率选项；底部滑杆改为「液态玻璃」通透度调节。",
-  "releasedAt": "2026-12-18"
+  "version": "1.40.17",
+  "build": 84,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.17/PowerBar-1.40.17.dmg",
+  "notes": "更新进度框增加取消按钮，可中止下载；优化小组件电量环横向留白与纵向间距。",
+  "releasedAt": "2026-12-19"
 }

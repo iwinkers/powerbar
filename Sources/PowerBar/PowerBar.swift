@@ -1887,13 +1887,16 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
     private var loadingWindow: NSWindow?
     private var loadingLabel: NSTextField?
     private var bar: NSProgressIndicator?
+    private var cancelButton: NSButton?
     private var running = false
+    private var cancelled = false
 
     var isRunning: Bool { running }
 
     func begin(_ rel: RemoteRelease) {
         if running { return }
         running = true
+        cancelled = false
         release = rel
         showLoading("正在下载 v\(rel.version)…")
         guard let url = URL(string: rel.dmg) else {
@@ -1911,7 +1914,7 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
 
     private func showLoading(_ text: String) {
         if loadingWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 104),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 132),
                              styleMask: [.borderless], backing: .buffered, defer: false)
             w.isOpaque = false
             w.backgroundColor = .clear
@@ -1931,10 +1934,10 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
             let label = NSTextField(labelWithString: text)
             label.font = .systemFont(ofSize: 13, weight: .medium)
             label.textColor = .labelColor
-            label.frame = NSRect(x: 22, y: 62, width: 276, height: 20)
+            label.frame = NSRect(x: 22, y: 84, width: 276, height: 20)
             label.autoresizingMask = [.width]
 
-            let b = NSProgressIndicator(frame: NSRect(x: 22, y: 34, width: 276, height: 8))
+            let b = NSProgressIndicator(frame: NSRect(x: 22, y: 56, width: 276, height: 8))
             b.style = .bar
             b.isIndeterminate = false
             b.minValue = 0
@@ -1942,15 +1945,26 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
             b.doubleValue = 0
             b.controlSize = .small
 
+            let cancel = NSButton(frame: NSRect(x: 214, y: 18, width: 84, height: 26))
+            cancel.title = "取消"
+            cancel.bezelStyle = .rounded
+            cancel.controlSize = .small
+            cancel.target = self
+            cancel.action = #selector(cancelInstall)
+            cancel.autoresizingMask = [.minXMargin]
+
             effect.addSubview(label)
             effect.addSubview(b)
+            effect.addSubview(cancel)
             w.contentView = effect
             w.center()
             loadingWindow = w
             loadingLabel = label
             bar = b
+            cancelButton = cancel
         }
         loadingLabel?.stringValue = text
+        cancelButton?.isEnabled = true
         loadingWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -1960,6 +1974,17 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         loadingWindow = nil
         loadingLabel = nil
         bar = nil
+        cancelButton = nil
+    }
+
+    /// 取消下载：中止会话、关闭进度框，不弹失败提示
+    @objc private func cancelInstall() {
+        cancelled = true
+        running = false
+        session?.invalidateAndCancel()
+        session = nil
+        try? FileManager.default.removeItem(atPath: NSTemporaryDirectory() + "powerbar-update.dmg")
+        closeLoading()
     }
 
     private func setProgress(_ v: Double) {
@@ -1968,6 +1993,7 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
 
     private func fail(_ message: String) {
         running = false
+        cancelled = false
         session = nil
         closeLoading()
         let a = NSAlert()
@@ -2007,7 +2033,7 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error, running {
+        if let error, running, !cancelled {
             fail("下载中断：\(error.localizedDescription)")
         }
     }
@@ -2034,6 +2060,8 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         try? FileManager.default.removeItem(atPath: stage)
         try? FileManager.default.createDirectory(atPath: stage, withIntermediateDirectories: true)
 
+        // 进入解压/替换阶段后禁止取消，避免中途覆盖安装包
+        cancelButton?.isEnabled = false
         loadingLabel?.stringValue = "正在解压安装包…"
         let st = runTool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-quiet", "-mountpoint", mountPoint, dmgPath])
         guard st == 0 else {
