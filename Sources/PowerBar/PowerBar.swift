@@ -3090,7 +3090,7 @@ extension BatteryDevice.Kind {
         switch self {
         case .mac: return "laptopcomputer"
         case .keyboard: return "keyboard"
-        case .mouse: return "mouse"
+        case .mouse: return "computermouse"
         case .trackpad: return "rectangle.split.2x1"
         case .headset: return "headphones"
         case .phone: return "iphone"

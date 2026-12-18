@@ -1,7 +1,7 @@
 {
-  "version": "1.40.21",
-  "build": 88,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.21/PowerBar-1.40.21.dmg",
-  "notes": "修复平板/手机/手表电量采集：连接预热并缓存配对设备，App 重启后保留离线设备；微调中号小组件圆环与百分比布局。",
+  "version": "1.40.22",
+  "build": 89,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.22/PowerBar-1.40.22.dmg",
+  "notes": "修复鼠标图标使用了系统不存在的 SF 符号导致小组件整卡回退为灰色占位环；鼠标符号改为 computermouse，小组件可正常显示手机、手表、平板、键鼠与本机电量。",
   "releasedAt": "2026-12-19"
 }
