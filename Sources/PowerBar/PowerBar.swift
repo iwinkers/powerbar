@@ -1647,7 +1647,7 @@ struct DetailView: View {
                 }
             }
 
-            Text("右键图标：刷新频率 · 显示精度 · 量柱顺序 · 主题色 · 开机自启动 · 退出")
+            Text("右键图标：刷新频率 · 显示精度 · 量柱顺序 · 主题色 · 开机自启动 · 检查更新 · 自动更新 · 退出")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1702,8 +1702,10 @@ struct MenuPanelView: View {
     @ObservedObject var model: PowerModel
     let history: [(month: String, wh: Double)]
     let loginOn: Bool
+    let autoUpdateOn: Bool
     let barOrder: [BarGroup]
     let onToggleLogin: () -> Void
+    let onToggleAutoUpdate: () -> Void
     let onSetInterval: (Double) -> Void
     let onSetPrecision: (DisplayPrecision) -> Void
     let onSetOrder: ([BarGroup]) -> Void
@@ -1772,6 +1774,7 @@ struct MenuPanelView: View {
             Divider()
 
             Button("检查更新") { onCheckUpdate() }
+            Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
 
             Button(action: onAbout) {
                 HStack {
@@ -2860,8 +2863,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model: model,
             history: model.energyHistory(),
             loginOn: isLoginItemEnabled,
+            autoUpdateOn: isAutoUpdateEnabled,
             barOrder: barOrder,
             onToggleLogin: { [weak self] in self?.menuToggleLogin() },
+            onToggleAutoUpdate: { [weak self] in self?.menuToggleAutoUpdate() },
             onSetInterval: { [weak self] v in
                 self?.model.interval = v
                 UserDefaults.standard.set(v, forKey: "refreshInterval")
@@ -2955,12 +2960,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if !silent { self.showLatest() }
                     return
                 }
-                // 静默检查跳过用户明确忽略过的版本；手动检查仍会提示
-                if silent,
+                let auto = UserDefaults.standard.bool(forKey: "autoUpdate")
+                // 静默检查跳过用户明确忽略过的版本；开启自动更新时不再受跳过记录限制
+                if silent, !auto,
                    UserDefaults.standard.string(forKey: "skippedUpdateVersion") == rel.version {
                     return
                 }
-                self.promptUpdate(rel)
+                if auto {
+                    // 开启自动更新：不弹确认框，直接下载安装
+                    UpdateInstaller.shared.begin(rel)
+                } else {
+                    self.promptUpdate(rel)
+                }
             case .failure(let error):
                 if !silent { self.showUpdateFail(error) }
             }
@@ -3025,6 +3036,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: "好")
             alert.runModal()
         }
+    }
+
+    private var isAutoUpdateEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "autoUpdate")
+    }
+
+    @objc private func menuToggleAutoUpdate() {
+        UserDefaults.standard.set(!isAutoUpdateEnabled, forKey: "autoUpdate")
     }
 
     private func openLoginItemsSettings() {

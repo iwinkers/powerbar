@@ -1,7 +1,7 @@
 {
-  "version": "1.40.14",
-  "build": 81,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.14/PowerBar-1.40.14.dmg",
-  "notes": "修复图标不随系统深浅色切换：应用图标改由 Assets.car 浅/深双外观资产提供（CFBundleIconName），移除浅色独占的旧版 .icns 回退。",
+  "version": "1.40.15",
+  "build": 82,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.15/PowerBar-1.40.15.dmg",
+  "notes": "右键菜单「检查更新」下新增「自动更新」开关：开启后检测到新版本将自动下载安装，不再弹出确认框。",
   "releasedAt": "2026-12-18"
 }
