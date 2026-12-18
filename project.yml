@@ -1,0 +1,74 @@
+name: PowerBar
+options:
+  bundleIdPrefix: com.shaonian
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+targets:
+  PowerBar:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/PowerBar
+      - path: Sources/App
+      - path: Sources/Shared
+      - path: Resources/libimobiledevice
+        type: folder
+      - path: Resources/AppIcon.icns
+        type: file
+      - path: Resources/Assets.car
+        type: file
+      - path: Resources/zh_CN.lproj
+        type: folder
+    info:
+      path: Support/App-Info.plist
+      properties:
+        CFBundleDisplayName: 小电表
+        CFBundleName: 小电表
+        CFBundleShortVersionString: "1.40.11"
+        CFBundleVersion: "78"
+        LSUIElement: true
+        NSHighResolutionCapable: true
+        LSMinimumSystemVersion: "14.0"
+        CFBundleIconFile: AppIcon
+        NSHumanReadableCopyright: 少年先生
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shaonian.powerbar
+        PRODUCT_NAME: PowerBar
+        DEVELOPMENT_TEAM: QPYM3F5A3Y
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Entitlements/App.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/PowerBar/PowerBar-Bridging-Header.h
+        HEADER_SEARCH_PATHS: Sources/PowerBar
+        SWIFT_VERSION: "5.0"
+    dependencies:
+      - target: PowerBarWidget
+        embed: true
+
+  PowerBarWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Sources/Widget
+      - path: Sources/Shared
+    info:
+      path: Support/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: 设备电量
+        CFBundleName: PowerBarWidget
+        CFBundleShortVersionString: "1.40.11"
+        CFBundleVersion: "78"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shaonian.powerbar.widget
+        PRODUCT_NAME: PowerBarWidget
+        DEVELOPMENT_TEAM: QPYM3F5A3Y
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Entitlements/Widget.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_VERSION: "5.0"

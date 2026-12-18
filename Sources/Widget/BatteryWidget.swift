@@ -1,0 +1,142 @@
+import WidgetKit
+import SwiftUI
+
+struct BatteryEntry: TimelineEntry {
+    let date: Date
+    let snapshot: BatterySnapshot?
+}
+
+struct Provider: TimelineProvider {
+    func placeholder(in context: Context) -> BatteryEntry {
+        BatteryEntry(date: Date(), snapshot: nil)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (BatteryEntry) -> Void) {
+        completion(BatteryEntry(date: Date(), snapshot: SharedStore.load()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<BatteryEntry>) -> Void) {
+        let entry = BatteryEntry(date: Date(), snapshot: SharedStore.load())
+        completion(Timeline(entries: [entry],
+                           policy: .after(Date().addingTimeInterval(900))))
+    }
+}
+
+// MARK: - 卡片
+
+struct BatteryWidgetView: View {
+    let entry: BatteryEntry
+    @Environment(\.widgetFamily) private var family
+
+    private var devices: [BatteryDevice] {
+        entry.snapshot?.devices ?? []
+    }
+
+    private var slotCount: Int {
+        family == .systemSmall ? 4 : 8
+    }
+
+    private var columns: [GridItem] {
+        let count = family == .systemSmall ? 2 : 4
+        return Array(repeating: GridItem(.flexible(), spacing: 14), count: count)
+    }
+
+    var body: some View {
+        let slots = (0..<slotCount).map { devices.indices.contains($0) ? devices[$0] : nil }
+        LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(slots.indices, id: \.self) { i in
+                BatteryRing(device: slots[i])
+            }
+        }
+        .padding(10)
+        .containerBackground(for: .widget) {
+            Color(.windowBackgroundColor)
+        }
+    }
+}
+
+// MARK: - 圆环
+
+struct BatteryRing: View {
+    let device: BatteryDevice?
+    @Environment(\.widgetFamily) private var family
+
+    private var level: Int? { device?.level }
+    private var levelText: String {
+        guard let level else { return "--" }
+        return "\(level)%"
+    }
+
+    private var ringSize: CGFloat { family == .systemSmall ? 44 : 48 }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle()
+                    .stroke(.secondary.opacity(0.18), lineWidth: 6)
+                if let level {
+                    Circle()
+                        .trim(from: 0, to: CGFloat(level) / 100)
+                        .stroke(.green, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                if let device {
+                    Image(systemName: device.kind.symbol)
+                        .font(.system(size: 17))
+                        .foregroundStyle(.primary)
+                    if device.isCharging {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .offset(y: -(ringSize / 2 - 3))
+                    }
+                }
+            }
+            .frame(width: ringSize, height: ringSize)
+            if device != nil {
+                Text(levelText)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
+        }
+    }
+}
+
+extension BatteryDevice.Kind {
+    var symbol: String {
+        switch self {
+        case .mac: return "laptopcomputer"
+        case .keyboard: return "keyboard"
+        case .mouse: return "mouse"
+        case .trackpad: return "rectangle.split.2x1"
+        case .headset: return "headphones"
+        case .phone: return "iphone"
+        case .pad: return "ipad"
+        case .watch: return "applewatch"
+        case .other: return "questionmark"
+        }
+    }
+}
+
+// MARK: - Widget 定义
+
+struct BatteryWidget: Widget {
+    let kind = "PowerBarBatteryWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: Provider()) { entry in
+            BatteryWidgetView(entry: entry)
+        }
+        .configurationDisplayName("设备电量")
+        .description("显示手机、手表、平板、键鼠与另一台 Mac 的电量")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+@main
+struct PowerBarWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        BatteryWidget()
+    }
+}

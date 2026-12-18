@@ -486,6 +486,7 @@ final class PowerModel: ObservableObject {
     @Published var memoryTotal: UInt64 = ProcessInfo.processInfo.physicalMemory
     @Published var netUp: Double = 0        // 上传，字节/秒
     @Published var netDown: Double = 0      // 下载，字节/秒
+    @Published var devices: [BatteryDevice] = []
 
     var memoryUsage: Double {
         memoryTotal > 0 ? min(1, Double(memoryUsed) / Double(memoryTotal)) : 0
@@ -583,6 +584,8 @@ final class PowerModel: ObservableObject {
     private var timer: Timer?
     private var diskTimer: Timer?
     private var statsTimer: Timer?
+    private var batteryTimer: Timer?
+    private var batteryCollecting = false
     private var lastSample: Date?
     private let maxSamples = 180
     private let defaults = UserDefaults.standard
@@ -605,7 +608,9 @@ final class PowerModel: ObservableObject {
         startDiskTimer()
         startStatsTimer()
         startNetTimer()
+        startBatteryTimer()
         refreshPortsIfNeeded()
+        refreshDevices()
         // 启动后 5 秒补采一次，让读写速度不必等到第一次 60 秒刷新才有数值
         Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
             self?.refreshDisks()
@@ -690,12 +695,51 @@ final class PowerModel: ObservableObject {
         RunLoop.main.add(statsTimer!, forMode: .common)
     }
 
+    /// 设备电量每 2 分钟刷新一次；采集含子进程，放后台线程避免阻塞主线程
+    private func startBatteryTimer() {
+        batteryTimer?.invalidate()
+        batteryTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
+            self?.refreshDevices()
+        }
+        RunLoop.main.add(batteryTimer!, forMode: .common)
+    }
+
+    /// 采集设备电量并与旧快照合并：Apple 设备/本机本次未采到保留离线态（--），
+    /// HID 键鼠/耳机断开即移除，避免堆积。结果写入快照供桌面小组件读取。
+    func refreshDevices() {
+        guard !batteryCollecting else { return }
+        batteryCollecting = true
+        let previous = devices
+        DispatchQueue.global().async { [weak self] in
+            let fresh = BatteryCollector.collect()
+            var byID = Dictionary(uniqueKeysWithValues: fresh.map { ($0.id, $0) })
+            var merged: [BatteryDevice] = fresh
+            for prev in previous {
+                guard byID[prev.id] == nil else { continue }
+                if [.phone, .pad, .watch, .mac].contains(prev.kind) {
+                    var offline = prev
+                    offline.level = nil
+                    offline.isCharging = false
+                    offline.updatedAt = Date()
+                    merged.append(offline)
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.devices = merged
+                SharedStore.save(BatterySnapshot(devices: merged, updatedAt: Date()))
+                self.batteryCollecting = false
+            }
+        }
+    }
+
     /// 息屏（显示器休眠）时停掉所有定时器，唤醒后再恢复，减少无谓唤醒
     func pauseTimers() {
         timer?.invalidate(); timer = nil
         netTimer?.invalidate(); netTimer = nil
         diskTimer?.invalidate(); diskTimer = nil
         statsTimer?.invalidate(); statsTimer = nil
+        batteryTimer?.invalidate(); batteryTimer = nil
     }
 
     func resumeTimers() {
@@ -703,6 +747,7 @@ final class PowerModel: ObservableObject {
         startNetTimer()
         startDiskTimer()
         startStatsTimer()
+        startBatteryTimer()
         sample()
     }
 
@@ -1567,6 +1612,16 @@ struct DetailView: View {
                     .foregroundStyle(.secondary)
             }
 
+            // 设备电量
+            if !model.devices.isEmpty {
+                sectionHeader(icon: "ipad.and.iphone", title: "设备电量", trailing: "每 2 分钟")
+                VStack(spacing: 6) {
+                    ForEach(model.devices) { device in
+                        deviceRow(device)
+                    }
+                }
+            }
+
             sectionHeader(icon: "cable.connector", title: "接口与设备", trailing: "每天扫描一次")
 
             VStack(spacing: 6) {
@@ -1610,6 +1665,38 @@ struct DetailView: View {
         .padding(15)
         .frame(width: 360)
         .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+
+    private func deviceRow(_ device: BatteryDevice) -> some View {
+        let offline = device.level == nil
+        return HStack(spacing: 8) {
+            Image(systemName: device.kind.symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(offline ? Color.secondary : accent)
+                .frame(width: 20, height: 20)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(offline ? Color.primary.opacity(0.07) : accent.opacity(isDark ? 0.22 : 0.15)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(device.name)
+                    .font(.system(size: 11, design: .rounded))
+                    .lineLimit(1)
+                Text(device.transport)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            if device.isCharging {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(accent)
+            }
+            Text(device.levelText)
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(offline ? .secondary : .primary)
+        }
+        .opacity(offline ? 0.62 : 1)
     }
 
     private func heroChip(icon: String, tint: Color) -> some View {
@@ -2989,27 +3076,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// MARK: - 入口
+// MARK: - 设备电量展示辅助
 
-let dumpMode = CommandLine.arguments.contains("--dump")
-
-if dumpMode {
-    let reader = SMCReader()
-    print("AppleSMC open: \(reader.isOpen)")
-    for i in 1...5 {
-        let p = reader.readFloat("PSTR")
-        let t = PowerProbe.batteryTelemetryWatts()
-        print(String(format: "sample %d  PSTR=%@  telemetry=%d mW", i,
-                     p.map { String(format: "%.2f W", $0) } ?? "nil",
-                     Int((t ?? 0) * 1000)))
-        fflush(stdout)
-        sleep(1)
+extension BatteryDevice.Kind {
+    var symbol: String {
+        switch self {
+        case .mac: return "laptopcomputer"
+        case .keyboard: return "keyboard"
+        case .mouse: return "mouse"
+        case .trackpad: return "rectangle.split.2x1"
+        case .headset: return "headphones"
+        case .phone: return "iphone"
+        case .pad: return "ipad"
+        case .watch: return "applewatch"
+        case .other: return "questionmark"
+        }
     }
-    exit(0)
 }
 
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.setActivationPolicy(.accessory)
-app.run()
+extension BatteryDevice {
+    var levelText: String {
+        level.map { "\($0)%" } ?? "--"
+    }
+}

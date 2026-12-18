@@ -2,10 +2,10 @@
 
 macOS 菜单栏常驻的整机功耗与硬件监控工具：实时功率、充电功率、CPU / 内存 / 硬盘占用、网络速率、接口与外接设备一览，纯原生 Swift + SwiftUI 实现，无 Dock 图标。
 
-- 当前版本：**1.40.10（build 77）**
+- 当前版本：**1.40.11（build 78）**
 - Bundle ID：`com.shaonian.powerbar`
 - 安装路径：`/Applications/小电表.app`
-- 系统要求：macOS 13 及以上（Apple Silicon / Intel）
+- 系统要求：macOS 14 及以上（Apple Silicon / Intel）
 
 ## 功能一览
 
@@ -21,6 +21,10 @@ macOS 菜单栏常驻的整机功耗与硬件监控工具：实时功率、充�
 - CPU、内存两张等大卡片（百分比 + 进度条 + 明细）
 - 每块硬盘一张卡片：读取 / 写入 / 温度 / 健康度、通电时长 / 循环次数、历史读写、异常关机与严重警告；外置盘读不到的指标直接不显示占位行
 - 接口与设备：雷雳 / USB-C 口状态与链路速率、USB 外接设备、显示器、网络打印机、有线网口与对端路由器、外置存储，每天扫描一次
+- 设备电量：iPhone / iPad / Apple Watch、HID 键鼠、本机电池与局域网推送的另一台 Mac，每行显示名称、传输方式、充电态与电量百分比；离线设备保留为 --
+
+### 桌面小组件
+- 内嵌 WidgetKit 圆环电量小组件（小 / 中两种尺寸），绿环进度 + 中心设备图标 + 充电闪电 + 百分比，与面板共享同一份采集快照
 
 ### 其他
 - 内置更新检查：启动后静默比对远端版本，有新版弹窗（立即更新 / 稍后 / 跳过此版本），可一键下载覆盖安装
@@ -38,30 +42,38 @@ macOS 菜单栏常驻的整机功耗与硬件监控工具：实时功率、充�
 
 ## 从源码构建
 
-```bash
-# 1. 编译探针 C 文件
-clang -O2 -c Sources/MediaProbe.c -o /tmp/MediaProbe.o
+工程由 [XcodeGen](https://github.com/yonaskolb/XcodeGen) 生成，主 App + WidgetKit 小组件扩展双目标：
 
-# 2. 编译主程序
-swiftc -O -target arm64-apple-macos13.0 \
-  -import-objc-header Sources/MediaProbe.h \
-  /tmp/MediaProbe.o -o PowerBar.bin Sources/PowerBar.swift
+```bash
+# 1. 生成 Xcode 工程
+xcodegen generate
+
+# 2. Release 构建（主 App 与 appex 一并编译签名）
+xcodebuild -project PowerBar.xcodeproj -scheme PowerBar -configuration Release \
+  -derivedDataPath build/dd-rel -destination 'platform=macOS' build
 ```
 
-产物按 `PowerBar.app/Contents/MacOS/PowerBar` 放入应用包，Info.plist 中 `CFBundleShortVersionString` / `CFBundleVersion` 分别对应短版本号与 build 号。
+产物位于 `build/dd-rel/Build/Products/Release/PowerBar.app`；`install.sh` 负责复制到 `/Applications`、捆绑 libimobiledevice 工具链、重签并注册 LaunchServices。
+
+Info.plist 中 `CFBundleShortVersionString` / `CFBundleVersion` 分别对应短版本号与 build 号。
 
 ## 目录结构
 
 ```
 powerbar-github/
 ├── Sources/
-│   ├── PowerBar.swift    # 主程序（菜单栏、面板、更新检查与安装器）
-│   ├── MediaProbe.c      # 硬盘 SMART / 容量探针
-│   └── MediaProbe.h
+│   ├── PowerBar/        # 主 App：菜单栏、面板、更新检查与安装器、C 探针
+│   ├── App/             # 设备电量采集（HID 外设、libimobiledevice 接入的 Apple 设备）
+│   ├── Shared/          # 设备电量模型与快照共享（主 App 与小组件共用）
+│   └── Widget/          # WidgetKit 圆环电量小组件
+├── Resources/           # 图标、双主题 Assets.car、libimobiledevice 工具链
+├── scripts/             # 局域网 MacBook 电量接收 / 推送脚本与 launchd 配置
 ├── docs/
 │   └── 使用说明.md
-├── releases/             # 发版安装包（不入库）
-├── latest.json           # 远端更新清单
+├── project.yml          # XcodeGen 工程定义
+├── install.sh           # 部署 / 签名 / 注册脚本
+├── releases/            # 发版安装包（不入库）
+├── latest.json          # 远端更新清单
 └── README.md
 ```
 

@@ -1,7 +1,7 @@
 {
-  "version": "1.40.10",
-  "build": 77,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.10/PowerBar-1.40.10.dmg",
-  "notes": "菜单清理：移除冗余的「打开面板」入口，子菜单行只保留后落下拉箭头；并内置主题调色盘（五套预设 + 自定义取色）。",
-  "releasedAt": "2026-12-17"
+  "version": "1.40.11",
+  "build": 78,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.11/PowerBar-1.40.11.dmg",
+  "notes": "并入设备电量监控：面板新增手机、手表、平板、键鼠与另一台 Mac 的电量区域，并内嵌桌面圆环电量小组件；采集本机电池、HID 外设、libimobiledevice 接入的 iPhone/Watch/iPad 与局域网推送的 MacBook 电量。",
+  "releasedAt": "2026-12-18"
 }

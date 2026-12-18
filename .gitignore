@@ -4,4 +4,6 @@
 *.o
 *.dmg
 .build/
+build/
+DerivedData/
 icon_backup/
