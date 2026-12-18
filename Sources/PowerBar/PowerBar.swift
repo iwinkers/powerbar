@@ -499,7 +499,7 @@ final class PowerModel: ObservableObject {
         let mb = bytesPerSec / 1_048_576
         return String(format: "%.0f MB/s", mb)
     }
-    /// 功耗刷新间隔的文案，跟随右键里的刷新频率设置
+    /// 功耗刷新间隔的文案
     var intervalLabel: String {
         switch Int(interval) {
         case 1: return "每秒"
@@ -1647,7 +1647,7 @@ struct DetailView: View {
                 }
             }
 
-            Text("右键图标：刷新频率 · 显示精度 · 量柱顺序 · 主题色 · 开机自启动 · 检查更新 · 自动更新 · 退出")
+            Text("右键图标：显示精度 · 量柱顺序 · 主题色 · 开机自启动 · 检查更新 · 自动更新 · 退出")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1706,7 +1706,6 @@ struct MenuPanelView: View {
     let barOrder: [BarGroup]
     let onToggleLogin: () -> Void
     let onToggleAutoUpdate: () -> Void
-    let onSetInterval: (Double) -> Void
     let onSetPrecision: (DisplayPrecision) -> Void
     let onSetOrder: ([BarGroup]) -> Void
     let themeId: String
@@ -1715,10 +1714,6 @@ struct MenuPanelView: View {
     let onCheckUpdate: () -> Void
     let onAbout: () -> Void
     let onQuit: () -> Void
-
-    private let intervals: [(String, Double)] = [
-        ("每秒", 1.0), ("每 10 秒", 10.0), ("每 30 秒", 30.0), ("每 1 分钟", 60.0)
-    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -1738,11 +1733,6 @@ struct MenuPanelView: View {
             Divider()
 
             Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
-            Menu {
-                ForEach(intervals, id: \.1) { t in
-                    Button(t.0) { onSetInterval(t.1) }
-                }
-            } label: { rowLabel("刷新频率") }
             Menu {
                 ForEach([DisplayPrecision.oneDecimal, .integer], id: \.rawValue) { p in
                     Button(p.title) { onSetPrecision(p) }
@@ -1791,9 +1781,9 @@ struct MenuPanelView: View {
 
             Divider()
 
-            // 玻璃强度滑杆：和主面板共用同一个持久化值
+            // 液态玻璃通透度滑杆：和主面板共用同一个持久化值
             HStack(spacing: 12) {
-                Text("玻璃效果")
+                Text("液态玻璃")
                 Slider(value: $model.glassStrength, in: 0...1)
                 Text("\(Int((model.glassStrength * 100).rounded()))%")
                     .monospacedDigit()
@@ -2867,10 +2857,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             barOrder: barOrder,
             onToggleLogin: { [weak self] in self?.menuToggleLogin() },
             onToggleAutoUpdate: { [weak self] in self?.menuToggleAutoUpdate() },
-            onSetInterval: { [weak self] v in
-                self?.model.interval = v
-                UserDefaults.standard.set(v, forKey: "refreshInterval")
-            },
             onSetPrecision: { [weak self] p in
                 self?.model.precision = p
                 self?.updateStatusTitle()
