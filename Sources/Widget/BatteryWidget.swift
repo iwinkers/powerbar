@@ -38,18 +38,19 @@ struct BatteryWidgetView: View {
 
     private var columns: [GridItem] {
         let count = family == .systemSmall ? 2 : 4
-        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
+        let spacing: CGFloat = family == .systemSmall ? 10 : 8
+        return Array(repeating: GridItem(.flexible(), spacing: spacing), count: count)
     }
 
     var body: some View {
         let slots = (0..<slotCount).map { devices.indices.contains($0) ? devices[$0] : nil }
-        LazyVGrid(columns: columns, spacing: 12) {
+        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 12 : 12) {
             ForEach(slots.indices, id: \.self) { i in
                 BatteryRing(device: slots[i])
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 8)
+        .padding(.horizontal, family == .systemSmall ? 10 : 6)
+        .padding(.vertical, family == .systemSmall ? 10 : 8)
         .containerBackground(for: .widget) {
             Color(.windowBackgroundColor)
         }
@@ -71,7 +72,7 @@ struct BatteryRing: View {
     private var ringSize: CGFloat { family == .systemSmall ? 46 : 52 }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             ZStack {
                 Circle()
                     .stroke(.secondary.opacity(0.18), lineWidth: 6)

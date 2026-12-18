@@ -1,7 +1,7 @@
 {
-  "version": "1.40.19",
-  "build": 86,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.19/PowerBar-1.40.19.dmg",
-  "notes": "修复桌面小组件中号卡片黑屏：移除导致渲染异常的深链修饰符，小组件视图回到已验证基线。",
+  "version": "1.40.20",
+  "build": 87,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.20/PowerBar-1.40.20.dmg",
+  "notes": "优化中号小组件网格间距：收窄侧边与列间距，调整圆环与标签间距，横向更铺满、纵向更舒展。",
   "releasedAt": "2026-12-19"
 }
