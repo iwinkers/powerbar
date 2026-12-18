@@ -1,7 +1,7 @@
 {
-  "version": "1.40.20",
-  "build": 87,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.20/PowerBar-1.40.20.dmg",
-  "notes": "优化中号小组件网格间距：收窄侧边与列间距，调整圆环与标签间距，横向更铺满、纵向更舒展。",
+  "version": "1.40.21",
+  "build": 88,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.21/PowerBar-1.40.21.dmg",
+  "notes": "修复平板/手机/手表电量采集：连接预热并缓存配对设备，App 重启后保留离线设备；微调中号小组件圆环与百分比布局。",
   "releasedAt": "2026-12-19"
 }

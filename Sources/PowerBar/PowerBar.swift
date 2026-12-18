@@ -611,6 +611,8 @@ final class PowerModel: ObservableObject {
         startNetTimer()
         startBatteryTimer()
         refreshPortsIfNeeded()
+        // 恢复上次快照：App 被系统空闲回收后重新启动，先沿用旧设备，避免离线 Apple 设备被清空
+        if let snap = SharedStore.load() { devices = snap.devices }
         refreshDevices()
         // 启动后 5 秒补采一次，让读写速度不必等到第一次 60 秒刷新才有数值
         Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
