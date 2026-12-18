@@ -30,31 +30,43 @@ struct BatterySnapshot: Codable, Equatable {
 }
 
 enum SharedStore {
-    /// Widget appex 的 bundle id；个人免费团队无法申请 App Group，
-    /// 快照落到 appex 自身容器 Documents，沙盒进程读自己容器默认放行。
     static let widgetBundleID = "com.shaonian.powerbar.widget"
+    static let mainBundleID = "com.shaonian.powerbar"
 
-    /// 应用本地留档目录（Application Support）
-    static let dirPath = NSHomeDirectory() + "/Library/Application Support/PowerBar"
+    /// 当前进程是否为小组件 appex（沙盒）。主 App 非沙盒，home 是用户目录；
+    /// appex 沙盒内 home 是容器 Data，路径必须分开处理，不能再套 Containers 前缀。
+    static let isWidget = Bundle.main.bundleIdentifier == widgetBundleID
 
-    /// Widget 容器内快照：主 App（非沙盒）写入，沙盒 Appex 读取
-    static var containerDocsURL: URL {
+    /// 主 App 本地备份目录（Application Support）
+    static let backupDir = NSHomeDirectory() + "/Library/Application Support/PowerBar"
+
+    /// 主 App 视角：appex 容器 Documents 快照
+    static var mainAppContainerDocs: URL {
         URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/Containers/\(widgetBundleID)/Data/Documents")
+            .appendingPathComponent("Library/Containers/\(widgetBundleID)/Data/Documents/snapshot.json")
+    }
+
+    /// appex 视角：自己容器 Documents（沙盒内 documentDirectory 即容器 Data/Documents）
+    static var widgetDocs: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("snapshot.json")
     }
 
-    /// 主 App 本地备份
+    /// 主 App 本地备份快照
     static var snapshotURL: URL {
-        URL(fileURLWithPath: dirPath).appendingPathComponent("snapshot.json")
+        URL(fileURLWithPath: backupDir).appendingPathComponent("snapshot.json")
     }
 
+    /// 各进程各自读写的主快照路径
+    static var primaryDocs: URL { isWidget ? widgetDocs : mainAppContainerDocs }
+
     static func load() -> BatterySnapshot? {
-        if let data = try? Data(contentsOf: containerDocsURL),
+        if let data = try? Data(contentsOf: primaryDocs),
            let snap = try? JSONDecoder().decode(BatterySnapshot.self, from: data) {
             return snap
         }
-        if let data = try? Data(contentsOf: snapshotURL),
+        if !isWidget,
+           let data = try? Data(contentsOf: snapshotURL),
            let snap = try? JSONDecoder().decode(BatterySnapshot.self, from: data) {
             return snap
         }
@@ -62,12 +74,13 @@ enum SharedStore {
     }
 
     static func save(_ snapshot: BatterySnapshot) {
-        let encoder = JSONEncoder()
-        guard let data = try? encoder.encode(snapshot) else { return }
-        try? FileManager.default.createDirectory(at: containerDocsURL.deletingLastPathComponent(),
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? FileManager.default.createDirectory(at: primaryDocs.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
-        try? data.write(to: containerDocsURL, options: .atomic)
-        try? FileManager.default.createDirectory(atPath: dirPath, withIntermediateDirectories: true)
-        try? data.write(to: snapshotURL, options: .atomic)
+        try? data.write(to: primaryDocs, options: .atomic)
+        if !isWidget {
+            try? FileManager.default.createDirectory(atPath: backupDir, withIntermediateDirectories: true)
+            try? data.write(to: snapshotURL, options: .atomic)
+        }
     }
 }

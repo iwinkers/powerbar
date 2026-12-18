@@ -1,7 +1,7 @@
 {
-  "version": "1.40.11",
-  "build": 78,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.11/PowerBar-1.40.11.dmg",
-  "notes": "并入设备电量监控：面板新增手机、手表、平板、键鼠与另一台 Mac 的电量区域，并内嵌桌面圆环电量小组件；采集本机电池、HID 外设、libimobiledevice 接入的 iPhone/Watch/iPad 与局域网推送的 MacBook 电量。",
+  "version": "1.40.12",
+  "build": 79,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.12/PowerBar-1.40.12.dmg",
+  "notes": "修复桌面电量小组件读不到快照、卡片空白无设备的问题：appex 沙盒内快照路径按进程身份区分，小组件读取自己容器 Documents。",
   "releasedAt": "2026-12-18"
 }
