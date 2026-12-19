@@ -1,8 +1,8 @@
 {
-  "version": "1.40.33",
-  "build": 100,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885027544346803.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.33/PowerBar-1.40.33.dmg",
-  "notes": "加固升级与断网后的小组件回退：装机时先注销构建副本的旧 LaunchServices 注册再登记新包；内置更新覆盖后刷新 LS 注册并清空小组件旧归档/快照缓存，强制 chronod 从新包重建；覆盖替换后确保旧扩展与后台进程按新镜像重启，避免桌面卡片回退纯黑/灰环占位。",
+  "version": "1.40.34",
+  "build": 101,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885028939633716.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.34/PowerBar-1.40.34.dmg",
+  "notes": "端口占用入口从左键详情面板移到右键菜单：新增「端口占用」菜单项，点击打开独立面板列出全部 TCP 监听端口，按应用聚合并附 App 图标、端口与 PID（不再限前 12 条），打开时强制刷新。",
   "releasedAt": "2026-12-20"
 }

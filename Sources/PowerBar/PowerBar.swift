@@ -1762,49 +1762,6 @@ struct DetailView: View {
                     .foregroundStyle(.secondary)
             }
 
-            sectionHeader(icon: "antenna.radiowaves.left", title: "端口占用",
-                          trailing: model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count) 个应用")
-
-            if model.netGroups.isEmpty {
-                Text("暂未发现本机监听端口")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-            } else {
-                VStack(spacing: 6) {
-                    ForEach(model.netGroups.prefix(12)) { group in
-                        HStack(spacing: 8) {
-                            if let icon = group.icon {
-                                Image(nsImage: icon)
-                                    .resizable()
-                                    .frame(width: 20, height: 20)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            } else {
-                                Image(systemName: "dot.radiowaves.left")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(accent)
-                                    .frame(width: 20, height: 20)
-                                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(accent.opacity(isDark ? 0.22 : 0.15)))
-                            }
-                            Text(group.name)
-                                .font(.system(size: 11, design: .rounded))
-                                .lineLimit(1)
-                            Spacer(minLength: 6)
-                            Text(group.detail)
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                                .lineLimit(1)
-                        }
-                    }
-                    if model.netGroups.count > 12 {
-                        Text("还有 \(model.netGroups.count - 12) 个应用…")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
             sectionHeader(icon: "cable.connector", title: "接口与设备", trailing: "每天扫描一次")
 
             VStack(spacing: 6) {
@@ -1840,7 +1797,7 @@ struct DetailView: View {
                 }
             }
 
-            Text("右键图标：显示精度 · 量柱顺序 · 主题色 · 开机自启动 · 检查更新 · 自动更新 · 退出")
+            Text("右键图标：端口占用 · 显示精度 · 量柱顺序 · 主题色 · 开机自启动 · 检查更新 · 自动更新 · 退出")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1890,6 +1847,71 @@ struct DetailView: View {
     }
 }
 
+/// 右键「端口占用」打开的独立面板：列出本机全部 TCP 监听端口（按应用聚合，带 App 图标）
+struct NetPortView: View {
+    @ObservedObject var model: PowerModel
+
+    @Environment(\.colorScheme) private var scheme
+    private var isDark: Bool { scheme == .dark }
+    private var accent: Color { Color(nsColor: ThemeManager.current.accent(forDark: isDark)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "antenna.radiowaves.left")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text("端口占用")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                Spacer(minLength: 4)
+                Text(model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count) 个应用")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+
+            if model.netGroups.isEmpty {
+                Text("暂未发现本机监听端口")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(model.netGroups) { group in
+                            HStack(spacing: 8) {
+                                if let icon = group.icon {
+                                    Image(nsImage: icon)
+                                        .resizable()
+                                        .frame(width: 20, height: 20)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                } else {
+                                    Image(systemName: "dot.radiowaves.left")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(accent)
+                                        .frame(width: 20, height: 20)
+                                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(accent.opacity(isDark ? 0.22 : 0.15)))
+                                }
+                                Text(group.name)
+                                    .font(.system(size: 11, design: .rounded))
+                                    .lineLimit(1)
+                                Spacer(minLength: 6)
+                                Text(group.detail)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(15)
+        .frame(width: 340)
+        .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+}
+
 /// 右键弹出的自定义玻璃面板：菜条目走 SwiftUI，半透明毛玻璃液态底，操作回调给 AppDelegate
 struct MenuPanelView: View {
     @ObservedObject var model: PowerModel
@@ -1907,6 +1929,7 @@ struct MenuPanelView: View {
     let onCheckUpdate: () -> Void
     let onAbout: () -> Void
     let onQuit: () -> Void
+    let onShowPorts: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -1958,6 +1981,18 @@ struct MenuPanelView: View {
 
             Button("检查更新") { onCheckUpdate() }
             Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
+
+            Button { onShowPorts() } label: {
+                HStack {
+                    Text("端口占用")
+                    Spacer()
+                    Text(model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count)")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, 5)
 
             Button(action: onAbout) {
                 HStack {
@@ -2564,6 +2599,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var host: NSHostingController<AnyView>!
     private var menuPopover: NSPopover!
     private var menuHost: NSHostingController<MenuPanelView>!
+    private var netPopover: NSPopover!
+    private var netHost: NSHostingController<AnyView>!
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
     private var appearanceObservation: NSKeyValueObservation?
@@ -2609,6 +2646,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuPopover.contentViewController = menuHost
         menuHost.view.layoutSubtreeIfNeeded()
         menuPopover.contentSize = menuHost.view.fittingSize
+
+        // 端口占用独立浮层：从右键菜单进入
+        netPopover = NSPopover()
+        netPopover.behavior = .transient
+        netHost = NSHostingController(rootView: AnyView(NetPortView(model: model)))
+        netPopover.contentViewController = netHost
+        netHost.view.layoutSubtreeIfNeeded()
+        netPopover.contentSize = netHost.view.fittingSize
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -3075,6 +3120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if popover.isShown {
             popover.performClose(nil)
         } else {
+            if menuPopover.isShown { menuPopover.performClose(nil) }
+            if netPopover.isShown { netPopover.performClose(nil) }
             host.view.layoutSubtreeIfNeeded()
             model.refreshPortsIfNeeded()
             model.refreshNetPortsIfNeeded()
@@ -3119,14 +3166,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onPickCustom: { [weak self] in self?.pickCustomTheme() },
             onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
             onAbout: { [weak self] in self?.menuAbout() },
-            onQuit: { [weak self] in self?.menuQuit() }
+            onQuit: { [weak self] in self?.menuQuit() },
+            onShowPorts: { [weak self] in self?.showPorts() }
         )
+    }
+
+    /// 右键「端口占用」：关闭菜单/主面板，强制刷新后打开独立端口面板
+    private func showPorts() {
+        guard let button = statusItem.button else { return }
+        if popover.isShown { popover.performClose(nil) }
+        if menuPopover.isShown { menuPopover.performClose(nil) }
+
+        model.refreshNetPortsIfNeeded(force: true)
+        netHost.view.layoutSubtreeIfNeeded()
+        netPopover.contentSize = netHost.view.fittingSize
+        netPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+        // 采集为后台线程，回补后再按新内容校准浮层高度
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            guard let self, self.netPopover.isShown else { return }
+            self.netHost.view.layoutSubtreeIfNeeded()
+            self.netPopover.contentSize = self.netHost.view.fittingSize
+        }
     }
 
     private func showMenu() {
         guard let button = statusItem.button else { return }
         // 主面板与右键玻璃面板互斥，不同时叠着
         if popover.isShown { popover.performClose(nil) }
+        if netPopover.isShown { netPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
         menuHost.rootView = makeMenuPanel()
