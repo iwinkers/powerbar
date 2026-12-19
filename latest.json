@@ -1,7 +1,7 @@
 {
-  "version": "1.40.29",
-  "build": 96,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.29/PowerBar-1.40.29.dmg",
-  "notes": "圆环样式对齐参考组件：百分比放回环下、图标居中、电量弧沿左侧、底环完整。",
-  "releasedAt": "2026-12-19"
+  "version": "1.40.30",
+  "build": 97,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.30/PowerBar-1.40.30.dmg",
+  "notes": "左键面板新增「端口占用」分区：列出本机 TCP 监听端口、所属进程与 PID。",
+  "releasedAt": "2026-12-20"
 }

@@ -534,6 +534,25 @@ final class PowerModel: ObservableObject {
         }
     }
 
+    /// 本机 TCP 监听端口及所属进程；5 分钟内不重复采集，打开面板时顺带刷新
+    @Published var netPorts: [NetPortItem] = []
+    private var netPortScanAt: Date?
+    private var netPortCollecting = false
+
+    func refreshNetPortsIfNeeded(force: Bool = false) {
+        if !force, let t = netPortScanAt, Date().timeIntervalSince(t) < 300 { return }
+        guard !netPortCollecting else { return }
+        netPortScanAt = Date()
+        netPortCollecting = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let items = NetPortProbe.scan()
+            DispatchQueue.main.async {
+                self?.netPorts = items
+                self?.netPortCollecting = false
+            }
+        }
+    }
+
     private var netTimer: Timer?
     var onTick: ((Double) -> Void)?
     var interval: TimeInterval = 10.0 {
@@ -611,6 +630,7 @@ final class PowerModel: ObservableObject {
         startNetTimer()
         startBatteryTimer()
         refreshPortsIfNeeded()
+        refreshNetPortsIfNeeded()
         // 恢复上次快照：App 被系统空闲回收后重新启动，先沿用旧设备，避免离线 Apple 设备被清空
         if let snap = SharedStore.load() { devices = snap.devices }
         refreshDevices()
@@ -1340,6 +1360,72 @@ enum PortProbe {
     }
 }
 
+// MARK: - 网络端口占用
+
+struct NetPortItem: Identifiable, Equatable {
+    let id: String          // "\(pid):\(port)"
+    let port: Int
+    let process: String
+    let pid: Int
+}
+
+enum NetPortProbe {
+    /// 列出本机 TCP 监听端口及所属进程；无需 root，读不到的系统进程不显示
+    static func scan() -> [NetPortItem] {
+        let text = run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN"])
+        let pidNames = pidProcessNames()
+        var seen = Set<String>()
+        var items: [NetPortItem] = []
+        for line in text.split(separator: "\n").dropFirst() {
+            let cols = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard cols.count >= 9, let pid = Int(cols[1]) else { continue }
+            // NAME 段形如 TCP *:50300 (LISTEN) 或 TCP 127.0.0.1:14013 (LISTEN)
+            let name = cols[8...].joined(separator: " ")
+            guard let port = extractPort(name) else { continue }
+            let key = "\(pid):\(port)"
+            guard seen.insert(key).inserted else { continue }
+            let process = pidNames[pid] ?? String(cols[0])
+            items.append(NetPortItem(id: key, port: port, process: process, pid: pid))
+        }
+        items.sort { $0.port != $1.port ? $0.port < $1.port : $0.pid < $1.pid }
+        return items
+    }
+
+    private static func extractPort(_ name: String) -> Int? {
+        let cleaned = name.replacingOccurrences(of: "(LISTEN)", with: "")
+        guard let hostPort = cleaned.split(separator: " ").last else { return nil }
+        let hp = String(hostPort)
+        guard let colon = hp.lastIndex(of: ":") else { return nil }
+        let portText = hp[hp.index(after: colon)...]
+        return Int(portText)
+    }
+
+    private static func pidProcessNames() -> [Int: String] {
+        let text = run("/bin/ps", ["-axo", "pid=,comm="])
+        var map: [Int: String] = [:]
+        for line in text.split(separator: "\n") {
+            let cols = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard cols.count >= 2, let pid = Int(cols[0]) else { continue }
+            let full = cols[1...].joined(separator: " ")
+            let clean = full.trimmingCharacters(in: CharacterSet(charactersIn: "()"))
+            map[pid] = clean.components(separatedBy: "/").last ?? clean
+        }
+        return map
+    }
+
+    private static func run(_ path: String, _ args: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = args
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do { try process.run() } catch { return "" }
+        process.waitUntilExit()
+        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    }
+}
+
 // MARK: - 图表
 
 struct Sparkline: View {
@@ -1623,6 +1709,42 @@ struct DetailView: View {
                 Text("网络 · 每 10 秒")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
+            }
+
+            sectionHeader(icon: "antenna.radiowaves.left", title: "端口占用",
+                          trailing: model.netPorts.isEmpty ? "未监听" : "TCP · \(model.netPorts.count) 个")
+
+            if model.netPorts.isEmpty {
+                Text("暂未发现本机监听端口")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(model.netPorts.prefix(16)) { item in
+                        HStack(spacing: 8) {
+                            Image(systemName: "dot.radiowaves.left")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(accent)
+                                .frame(width: 20, height: 20)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(accent.opacity(isDark ? 0.22 : 0.15)))
+                            Text(item.process)
+                                .font(.system(size: 11, design: .rounded))
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(":\(item.port) · PID \(item.pid)")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                    }
+                    if model.netPorts.count > 16 {
+                        Text("还有 \(model.netPorts.count - 16) 个…")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             sectionHeader(icon: "cable.connector", title: "接口与设备", trailing: "每天扫描一次")
@@ -2885,6 +3007,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             host.view.layoutSubtreeIfNeeded()
             model.refreshPortsIfNeeded()
+            model.refreshNetPortsIfNeeded()
             popover.contentSize = host.view.fittingSize
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
