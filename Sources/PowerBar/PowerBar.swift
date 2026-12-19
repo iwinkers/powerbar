@@ -1917,6 +1917,8 @@ struct MenuPanelView: View {
             Button {
                 portsExpanded.toggle()
                 model.refreshNetPortsIfNeeded(force: true)
+                // 展开/收起后异步再校准一次面板高度，避免首次布局未刷新
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { onResize() }
             } label: {
                 HStack {
                     Text("端口占用")
@@ -1925,8 +1927,8 @@ struct MenuPanelView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
+                .frame(minWidth: 150)
             }
-            .buttonStyle(.plain)
 
             if portsExpanded {
                 portsInlineSection

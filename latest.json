@@ -1,8 +1,8 @@
 {
-  "version": "1.40.39",
-  "build": 106,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885037303119049.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.39/PowerBar-1.40.39.dmg",
-  "notes": "端口占用改为右键面板内联展开：点「端口占用」在同一面板内展开完整列表（头部 TCP·n 汇总、App 图标、进程名、端口/PID 摘要、空状态），不再走原生下拉子菜单。",
+  "version": "1.40.40",
+  "build": 107,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885040369109064.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.40/PowerBar-1.40.40.dmg",
+  "notes": "修复端口占用行样式：恢复默认胶囊按钮，与显示精度/量柱顺序/主题色等偏好行一致；点按在同一面板内联展开完整端口列表（头部汇总、App 图标、进程名、端口/PID 摘要、空状态），展开后自动校准面板高度。",
   "releasedAt": "2026-12-20"
 }
