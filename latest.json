@@ -1,7 +1,7 @@
 {
-  "version": "1.40.30",
-  "build": 97,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.30/PowerBar-1.40.30.dmg",
-  "notes": "左键面板新增「端口占用」分区：列出本机 TCP 监听端口、所属进程与 PID。",
+  "version": "1.40.31",
+  "build": 98,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.31/PowerBar-1.40.31.dmg",
+  "notes": "修复覆盖升级后桌面小组件回退为全灰占位环、设备电量消失的问题：安装与内置更新流程会清理残留的旧小组件扩展与 chronod 进程。",
   "releasedAt": "2026-12-20"
 }
