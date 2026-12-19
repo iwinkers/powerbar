@@ -1,7 +1,7 @@
 {
-  "version": "1.40.28",
-  "build": 95,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.28/PowerBar-1.40.28.dmg",
-  "notes": "百分比移入圆环底部（底环留缺口），充电闪电加粗黑色描边置顶。",
+  "version": "1.40.29",
+  "build": 96,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.29/PowerBar-1.40.29.dmg",
+  "notes": "圆环样式对齐参考组件：百分比放回环下、图标居中、电量弧沿左侧、底环完整。",
   "releasedAt": "2026-12-19"
 }
