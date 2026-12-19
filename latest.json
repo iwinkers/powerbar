@@ -1,7 +1,7 @@
 {
-  "version": "1.40.24",
-  "build": 91,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.24/PowerBar-1.40.24.dmg",
-  "notes": "按参考图放大电量圆环、百分比下移居中并放宽行列间距，左右更饱满、上下更透气。",
+  "version": "1.40.25",
+  "build": 92,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.25/PowerBar-1.40.25.dmg",
+  "notes": "低电量分级配色：圆环电量低于 20% 变黄、低于 10% 变红，其余为绿色。",
   "releasedAt": "2026-12-19"
 }

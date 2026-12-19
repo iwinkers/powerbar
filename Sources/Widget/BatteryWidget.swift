@@ -72,6 +72,13 @@ struct BatteryRing: View {
     private var ringSize: CGFloat { family == .systemSmall ? 46 : 52 }
     private var ringWidth: CGFloat { family == .systemSmall ? 6 : 7 }
 
+    private var levelColor: Color {
+        guard let level else { return .secondary }
+        if level < 10 { return .red }
+        if level < 20 { return .yellow }
+        return .green
+    }
+
     var body: some View {
         VStack(spacing: 6) {
             ZStack {
@@ -80,7 +87,7 @@ struct BatteryRing: View {
                 if let level {
                     Circle()
                         .trim(from: 0, to: CGFloat(level) / 100)
-                        .stroke(.green, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+                        .stroke(levelColor, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
                 if let device {
