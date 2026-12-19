@@ -58,6 +58,12 @@ xcodebuild -project PowerBar.xcodeproj -scheme PowerBar -configuration Release \
 
 Info.plist 中 `CFBundleShortVersionString` / `CFBundleVersion` 分别对应短版本号与 build 号。
 
+### 发版与下载链路
+
+- 内置更新以清单应用存储（国内边缘，匿名直链）为主下载源：DMG 上传到清单应用存储后，把返回的 `download_url` 填入 `latest.json` 的 `dmg`；GitHub Release 仅作镜像，地址记入 `github` 字段。
+- GitHub Release 下载在国内常被限速到约 10 KB/s，**不要**把 `dmg` 指向 GitHub 直链；Release 页面挂 DMG 仅供手动下载。
+- 每次发版同步更新 `latest.json`（仓库内与清单应用目录各一份），重新部署清单应用并匿名核验版本与直链可达。
+
 ## 目录结构
 
 ```
