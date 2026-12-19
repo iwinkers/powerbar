@@ -1,7 +1,8 @@
 {
   "version": "1.40.31",
   "build": 98,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.31/PowerBar-1.40.31.dmg",
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885025371013163.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.31/PowerBar-1.40.31.dmg",
   "notes": "修复覆盖升级后桌面小组件回退为全灰占位环、设备电量消失的问题：安装与内置更新流程会清理残留的旧小组件扩展与 chronod 进程。",
   "releasedAt": "2026-12-20"
 }
