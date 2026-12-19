@@ -1,7 +1,7 @@
 {
-  "version": "1.40.25",
-  "build": 92,
-  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.25/PowerBar-1.40.25.dmg",
-  "notes": "低电量分级配色：圆环电量低于 20% 变黄、低于 10% 变红，其余为绿色。",
+  "version": "1.40.26",
+  "build": 93,
+  "dmg": "https://github.com/iwinkers/powerbar/releases/download/v1.40.26/PowerBar-1.40.26.dmg",
+  "notes": "小组件圆环放大填两侧、收细环线宽并加大上下边距；充电闪电加黑色底圈、置顶居中。",
   "releasedAt": "2026-12-19"
 }

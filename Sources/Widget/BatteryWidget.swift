@@ -38,19 +38,19 @@ struct BatteryWidgetView: View {
 
     private var columns: [GridItem] {
         let count = family == .systemSmall ? 2 : 4
-        let spacing: CGFloat = family == .systemSmall ? 10 : 6
+        let spacing: CGFloat = family == .systemSmall ? 9 : 5
         return Array(repeating: GridItem(.flexible(), spacing: spacing), count: count)
     }
 
     var body: some View {
         let slots = (0..<slotCount).map { devices.indices.contains($0) ? devices[$0] : nil }
-        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 12 : 8) {
+        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 6) {
             ForEach(slots.indices, id: \.self) { i in
                 BatteryRing(device: slots[i])
             }
         }
-        .padding(.horizontal, family == .systemSmall ? 10 : 4)
-        .padding(.vertical, family == .systemSmall ? 10 : 5)
+        .padding(.horizontal, family == .systemSmall ? 8 : 3)
+        .padding(.vertical, family == .systemSmall ? 8 : 7)
         .containerBackground(for: .widget) {
             Color(.windowBackgroundColor)
         }
@@ -69,8 +69,8 @@ struct BatteryRing: View {
         return "\(level)%"
     }
 
-    private var ringSize: CGFloat { family == .systemSmall ? 46 : 52 }
-    private var ringWidth: CGFloat { family == .systemSmall ? 6 : 7 }
+    private var ringSize: CGFloat { family == .systemSmall ? 48 : 56 }
+    private var ringWidth: CGFloat { family == .systemSmall ? 6 : 6 }
 
     private var levelColor: Color {
         guard let level else { return .secondary }
@@ -80,7 +80,7 @@ struct BatteryRing: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: family == .systemSmall ? 5 : 4) {
             ZStack {
                 Circle()
                     .stroke(.secondary.opacity(0.22), lineWidth: ringWidth)
@@ -96,9 +96,12 @@ struct BatteryRing: View {
                         .foregroundStyle(.primary)
                     if device.isCharging {
                         Image(systemName: "bolt.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.primary)
-                            .offset(y: -(ringSize / 2 - 3))
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(2)
+                            .background(Circle().fill(Color.black.opacity(0.9)))
+                            .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 0.5))
+                            .offset(y: -(ringSize / 2 - 4))
                     }
                 }
             }
