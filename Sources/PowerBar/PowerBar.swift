@@ -2304,6 +2304,10 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         rm -rf "\(Self.appPath)"
         mv "\(Self.appPath).new" "\(Self.appPath)" || exit 1
         /usr/bin/xattr -dr com.apple.quarantine "\(Self.appPath)" 2>/dev/null
+        # 重新注册新包，避免 LaunchServices 仍指向被替换前的旧镜像
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R -trusted "\(Self.appPath)" 2>/dev/null || true
+        # 清掉旧小组件归档/快照缓存，强制 chronod 从新包重建时间线，不沿用旧归档层
+        rm -rf "$HOME/Library/Containers/com.shaonian.powerbar.widget/Data/SystemData/com.apple.chrono" 2>/dev/null || true
         # 退出旧版小组件扩展与 chronod：覆盖安装后旧镜像驻留会把组件回退灰环占位，
         # 杀掉后 chronod 由 launchd 自动拉起，并从新包重建扩展会话与时间线。
         for pid in $(pgrep -f "PowerBarWidget.appex/Contents/MacOS" 2>/dev/null); do
