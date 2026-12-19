@@ -70,7 +70,7 @@ struct BatteryRing: View {
     }
 
     private var ringSize: CGFloat { family == .systemSmall ? 48 : 56 }
-    private var ringWidth: CGFloat { family == .systemSmall ? 6 : 6 }
+    private var ringWidth: CGFloat { family == .systemSmall ? 5 : 5 }
 
     private var levelColor: Color {
         guard let level else { return .secondary }
@@ -92,16 +92,18 @@ struct BatteryRing: View {
                 }
                 if let device {
                     Image(systemName: device.kind.symbol)
-                        .font(.system(size: 16))
+                        .font(.system(size: 17))
                         .foregroundStyle(.primary)
                     if device.isCharging {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(2)
-                            .background(Circle().fill(Color.black.opacity(0.9)))
-                            .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 0.5))
-                            .offset(y: -(ringSize / 2 - 4))
+                        ZStack {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(.black)
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .offset(y: -(ringSize / 2 - 2))
                     }
                 }
             }
