@@ -2246,6 +2246,14 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         rm -rf "\(Self.appPath)"
         mv "\(Self.appPath).new" "\(Self.appPath)" || exit 1
         /usr/bin/xattr -dr com.apple.quarantine "\(Self.appPath)" 2>/dev/null
+        # 退出旧版小组件扩展与 chronod：覆盖安装后旧镜像驻留会把组件回退灰环占位，
+        # 杀掉后 chronod 由 launchd 自动拉起，并从新包重建扩展会话与时间线。
+        for pid in $(pgrep -f "PowerBarWidget.appex/Contents/MacOS" 2>/dev/null); do
+          [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null
+        done
+        for pid in $(pgrep -f "ChronoCore.framework/Support/chronod" 2>/dev/null); do
+          [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null
+        done
         /usr/bin/open -a "\(Self.appPath)"
         rm -rf "\(stage)" "\(dmgPath)" "$0"
         exit 0

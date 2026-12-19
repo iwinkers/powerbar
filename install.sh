@@ -28,6 +28,15 @@ codesign --force --sign "$DEV_ID" --preserve-metadata=entitlements,identifier,fl
 
 codesign --verify --deep --strict "$DST"
 
+# 退出旧版小组件扩展与 chronod：覆盖安装后旧 appex/chronod 仍驻留被替换前的旧镜像，
+# 会把组件时间线回退到灰环占位。杀掉后 chronod 由 launchd 自动拉起，并从新包重建扩展会话。
+for pid in $(pgrep -f "PowerBarWidget.appex/Contents/MacOS" 2>/dev/null); do
+  [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null || true
+done
+for pid in $(pgrep -f "ChronoCore.framework/Support/chronod" 2>/dev/null); do
+  [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null || true
+done
+
 "$LSR" -f -R -trusted "$DST"
 
 # 部署局域网电量接收服务（mini 端常驻，接收另一台 Mac 推送的电量）
