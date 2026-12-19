@@ -1913,8 +1913,14 @@ struct MenuPanelView: View {
                 Button("自定义…") { onPickCustom() }
             } label: { rowLabel("主题色") }
             Menu {
+                Button { } label: {
+                    Image(systemName: "antenna.radiowaves.left")
+                    Text(model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count) 个应用")
+                }
+                .disabled(true)
+                Divider()
                 if model.netGroups.isEmpty {
-                    Button("未监听") { }.disabled(true)
+                    Button("暂未发现本机监听端口") { }.disabled(true)
                 } else {
                     ForEach(model.netGroups) { group in
                         Button { } label: {
@@ -1922,16 +1928,20 @@ struct MenuPanelView: View {
                                 if let icon = group.icon {
                                     Image(nsImage: icon)
                                         .resizable()
-                                        .frame(width: 18, height: 18)
-                                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                        .frame(width: 20, height: 20)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                                 } else {
                                     Image(systemName: "dot.radiowaves.left")
-                                        .frame(width: 18, height: 18)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .frame(width: 20, height: 20)
                                 }
                                 Text(group.name)
+                                    .lineLimit(1)
+                                Spacer(minLength: 6)
                                 Text(group.detail)
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
+                                    .lineLimit(1)
                             }
                         }
                     }
