@@ -1,8 +1,8 @@
 {
-  "version": "1.40.36",
-  "build": 103,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885031535711273.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.36/PowerBar-1.40.36.dmg",
-  "notes": "右键「端口占用」点击直接打开端口占用面板（不再使用下拉子菜单），行版式与主题色、显示精度保持一致。",
+  "version": "1.40.37",
+  "build": 104,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885034837190707.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.37/PowerBar-1.40.37.dmg",
+  "notes": "端口占用改为与显示精度/主题色一致的菜单内联展开子菜单（按应用聚合，带 App 图标与端口/PID 摘要），不再弹出独立面板；打开右键菜单时自动刷新端口。",
   "releasedAt": "2026-12-20"
 }
