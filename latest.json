@@ -1,8 +1,8 @@
 {
-  "version": "1.40.40",
-  "build": 107,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885040369109064.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.40/PowerBar-1.40.40.dmg",
-  "notes": "修复端口占用行样式：恢复默认胶囊按钮，与显示精度/量柱顺序/主题色等偏好行一致；点按在同一面板内联展开完整端口列表（头部汇总、App 图标、进程名、端口/PID 摘要、空状态），展开后自动校准面板高度。",
+  "version": "1.40.41",
+  "build": 108,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885049962666003.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.41/PowerBar-1.40.41.dmg",
+  "notes": "修复右键端口占用内联列表：去掉与胶囊行重复的标题；系统守护进程无 App 图标时显示统一灰色圆角占位（问号），不再出现空白图标位；头部汇总图标替换为稳定可用符号。",
   "releasedAt": "2026-12-20"
 }

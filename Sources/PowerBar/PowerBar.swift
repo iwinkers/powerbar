@@ -1973,11 +1973,9 @@ struct MenuPanelView: View {
     private var portsInlineSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "antenna.radiowaves.left")
+                Image(systemName: "wifi")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Text("端口占用")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
                 Spacer(minLength: 4)
                 Text(model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count) 个应用")
                     .font(.system(size: 10.5))
@@ -1997,9 +1995,14 @@ struct MenuPanelView: View {
                                 .frame(width: 20, height: 20)
                                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         } else {
-                            Image(systemName: "dot.radiowaves.left")
-                                .font(.system(size: 10.5, weight: .semibold))
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.secondary.opacity(0.22))
                                 .frame(width: 20, height: 20)
+                                .overlay(
+                                    Image(systemName: "questionmark")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                )
                         }
                         Text(group.name)
                             .font(.system(size: 11, design: .rounded))
