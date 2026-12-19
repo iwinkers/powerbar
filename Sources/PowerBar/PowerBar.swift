@@ -1851,6 +1851,7 @@ struct DetailView: View {
 /// 右键弹出的自定义玻璃面板：菜条目走 SwiftUI，半透明毛玻璃液态底，操作回调给 AppDelegate
 struct MenuPanelView: View {
     @ObservedObject var model: PowerModel
+    @State private var portsExpanded = false
     let history: [(month: String, wh: Double)]
     let loginOn: Bool
     let autoUpdateOn: Bool
@@ -1865,6 +1866,7 @@ struct MenuPanelView: View {
     let onCheckUpdate: () -> Void
     let onAbout: () -> Void
     let onQuit: () -> Void
+    let onResize: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -1912,41 +1914,23 @@ struct MenuPanelView: View {
                 Divider()
                 Button("自定义…") { onPickCustom() }
             } label: { rowLabel("主题色") }
-            Menu {
-                Button { } label: {
-                    Image(systemName: "antenna.radiowaves.left")
-                    Text(model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count) 个应用")
+            Button {
+                portsExpanded.toggle()
+                model.refreshNetPortsIfNeeded(force: true)
+            } label: {
+                HStack {
+                    Text("端口占用")
+                    Spacer()
+                    Image(systemName: portsExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
                 }
-                .disabled(true)
-                Divider()
-                if model.netGroups.isEmpty {
-                    Button("暂未发现本机监听端口") { }.disabled(true)
-                } else {
-                    ForEach(model.netGroups) { group in
-                        Button { } label: {
-                            HStack(spacing: 8) {
-                                if let icon = group.icon {
-                                    Image(nsImage: icon)
-                                        .resizable()
-                                        .frame(width: 20, height: 20)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                } else {
-                                    Image(systemName: "dot.radiowaves.left")
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .frame(width: 20, height: 20)
-                                }
-                                Text(group.name)
-                                    .lineLimit(1)
-                                Spacer(minLength: 6)
-                                Text(group.detail)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                }
-            } label: { rowLabel("端口占用") }
+            }
+            .buttonStyle(.plain)
+
+            if portsExpanded {
+                portsInlineSection
+            }
             Divider()
 
             Button("检查更新") { onCheckUpdate() }
@@ -1980,6 +1964,55 @@ struct MenuPanelView: View {
         .frame(width: 320)
         .font(.system(size: 12.5))
         .background(LiquidGlassBackground(strength: model.glassStrength))
+        .onChange(of: portsExpanded) { _, _ in onResize() }
+    }
+
+    /// 面板内联展开的端口占用列表：与原独立面板一致（头部汇总 + 图标 + 进程名 + 端口/PID 摘要）
+    private var portsInlineSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "antenna.radiowaves.left")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text("端口占用")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                Spacer(minLength: 4)
+                Text(model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count) 个应用")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+
+            if model.netGroups.isEmpty {
+                Text("暂未发现本机监听端口")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(model.netGroups) { group in
+                    HStack(spacing: 8) {
+                        if let icon = group.icon {
+                            Image(nsImage: icon)
+                                .resizable()
+                                .frame(width: 20, height: 20)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        } else {
+                            Image(systemName: "dot.radiowaves.left")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .frame(width: 20, height: 20)
+                        }
+                        Text(group.name)
+                            .font(.system(size: 11, design: .rounded))
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Text(group.detail)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 4)
     }
 
     private func infoRow(_ text: String) -> some View {
@@ -3113,8 +3146,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onPickCustom: { [weak self] in self?.pickCustomTheme() },
             onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
             onAbout: { [weak self] in self?.menuAbout() },
-            onQuit: { [weak self] in self?.menuQuit() }
+            onQuit: { [weak self] in self?.menuQuit() },
+            onResize: { [weak self] in self?.refitMenu() }
         )
+    }
+
+    /// 内联展开/收起后按新内容重算右键面板高度
+    private func refitMenu() {
+        menuHost.view.layoutSubtreeIfNeeded()
+        menuPopover.contentSize = menuHost.view.fittingSize
     }
 
     private func showMenu() {
