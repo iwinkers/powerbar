@@ -1,8 +1,8 @@
 {
-  "version": "1.40.41",
-  "build": 108,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885049962666003.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.41/PowerBar-1.40.41.dmg",
-  "notes": "修复右键端口占用内联列表：去掉与胶囊行重复的标题；系统守护进程无 App 图标时显示统一灰色圆角占位（问号），不再出现空白图标位；头部汇总图标替换为稳定可用符号。",
+  "version": "1.40.42",
+  "build": 109,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885050496101427.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.42/PowerBar-1.40.42.dmg",
+  "notes": "右键面板移除顶部功耗摘要四行（当前整机功耗、数据源、1 分钟平均·今日、本月累计），面板从历史用电入口开始；左键面板的实时功耗大数字区与电量统计保持不变。",
   "releasedAt": "2026-12-20"
 }

@@ -1870,11 +1870,6 @@ struct MenuPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            infoRow("当前整机功耗 " + model.format(model.watts))
-            infoRow("数据源：\(model.sourceLabel)")
-            infoRow("1 分钟平均 " + model.format(model.averageWatts) + " · 今日 ≈ " + model.todayWhText)
-            infoRow("本月 ≈ " + model.monthWhText)
-
             if history.count > 1 {
                 Menu {
                     ForEach(history, id: \.month) { row in
@@ -2018,13 +2013,6 @@ struct MenuPanelView: View {
             }
         }
         .padding(.horizontal, 4)
-    }
-
-    private func infoRow(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 12.5))
-            .foregroundStyle(.primary)
-            .padding(.vertical, 5)
     }
 
     private func rowLabel(_ text: String) -> some View {
