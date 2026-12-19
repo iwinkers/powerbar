@@ -1977,22 +1977,7 @@ struct MenuPanelView: View {
                 Divider()
                 Button("自定义…") { onPickCustom() }
             } label: { rowLabel("主题色") }
-            Menu {
-                if model.netGroups.isEmpty {
-                    Button("未监听") { }.disabled(true)
-                } else {
-                    ForEach(model.netGroups) { group in
-                        Button { onShowPorts() } label: {
-                            HStack {
-                                Text(group.name)
-                                Spacer()
-                                Text(group.detail)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            } label: { rowLabel("端口占用") }
+            Button { onShowPorts() } label: { rowLabel("端口占用") }
             Divider()
 
             Button("检查更新") { onCheckUpdate() }
