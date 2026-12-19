@@ -1977,22 +1977,26 @@ struct MenuPanelView: View {
                 Divider()
                 Button("自定义…") { onPickCustom() }
             } label: { rowLabel("主题色") }
+            Menu {
+                if model.netGroups.isEmpty {
+                    Button("未监听") { }.disabled(true)
+                } else {
+                    ForEach(model.netGroups) { group in
+                        Button { onShowPorts() } label: {
+                            HStack {
+                                Text(group.name)
+                                Spacer()
+                                Text(group.detail)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            } label: { rowLabel("端口占用") }
             Divider()
 
             Button("检查更新") { onCheckUpdate() }
             Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
-
-            Button { onShowPorts() } label: {
-                HStack {
-                    Text("端口占用")
-                    Spacer()
-                    Text(model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count)")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, 5)
 
             Button(action: onAbout) {
                 HStack {
