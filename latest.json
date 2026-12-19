@@ -1,8 +1,8 @@
 {
-  "version": "1.40.31",
-  "build": 98,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885025371013163.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.31/PowerBar-1.40.31.dmg",
-  "notes": "修复覆盖升级后桌面小组件回退为全灰占位环、设备电量消失的问题：安装与内置更新流程会清理残留的旧小组件扩展与 chronod 进程。",
+  "version": "1.40.32",
+  "build": 99,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885025770738707.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.32/PowerBar-1.40.32.dmg",
+  "notes": "端口占用改为按应用聚合：同一进程的多个端口合并为一行，左侧显示真实 App 图标（无 bundle 的系统进程回退系统符号），右侧聚合端口与 PID，压缩面板占用高度。",
   "releasedAt": "2026-12-20"
 }

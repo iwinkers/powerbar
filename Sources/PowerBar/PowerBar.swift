@@ -534,8 +534,8 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    /// 本机 TCP 监听端口及所属进程；5 分钟内不重复采集，打开面板时顺带刷新
-    @Published var netPorts: [NetPortItem] = []
+    /// 本机 TCP 监听端口，按所属应用聚合；5 分钟内不重复采集，打开面板时顺带刷新
+    @Published var netGroups: [NetAppGroup] = []
     private var netPortScanAt: Date?
     private var netPortCollecting = false
 
@@ -546,8 +546,9 @@ final class PowerModel: ObservableObject {
         netPortCollecting = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let items = NetPortProbe.scan()
+            let groups = NetAppGroup.build(from: items)
             DispatchQueue.main.async {
-                self?.netPorts = items
+                self?.netGroups = groups
                 self?.netPortCollecting = false
             }
         }
@@ -1369,6 +1370,56 @@ struct NetPortItem: Identifiable, Equatable {
     let pid: Int
 }
 
+/// 按应用（PID）聚合的一组监听端口；带真实 App 图标，无 bundle 的系统进程回退 nil
+struct NetAppGroup: Identifiable {
+    let id: Int             // pid
+    let pid: Int
+    let name: String
+    let ports: [Int]
+    let icon: NSImage?
+
+    /// 右侧摘要：≤3 个端口逐个列出，否则只显示端口数；末尾附 PID
+    var detail: String {
+        let nf = NumberFormatter()
+        nf.numberStyle = .decimal
+        nf.usesGroupingSeparator = true
+        let labels = ports.map { nf.string(from: NSNumber(value: $0)) ?? "\($0)" }
+        let portText: String
+        if labels.count <= 3 {
+            portText = labels.joined(separator: " · ")
+        } else {
+            portText = "\(labels.count) 个端口"
+        }
+        return "\(portText) · PID \(pid)"
+    }
+
+    static func build(from items: [NetPortItem]) -> [NetAppGroup] {
+        var byPid: [Int: (process: String, ports: [Int])] = [:]
+        for it in items {
+            var agg = byPid[it.pid] ?? (it.process, [])
+            agg.ports.append(it.port)
+            agg.process = it.process
+            byPid[it.pid] = agg
+        }
+
+        var appByPid: [Int32: NSRunningApplication] = [:]
+        for app in NSWorkspace.shared.runningApplications {
+            appByPid[app.processIdentifier] = app
+        }
+
+        var groups: [NetAppGroup] = []
+        for (pid, agg) in byPid {
+            let app = appByPid[Int32(pid)]
+            let name = app?.localizedName?.isEmpty == false ? app!.localizedName! : agg.process
+            let ports = agg.ports.sorted()
+            let icon = app?.icon
+            groups.append(NetAppGroup(id: pid, pid: pid, name: name, ports: ports, icon: icon))
+        }
+        groups.sort { ($0.ports.first ?? 0) < ($1.ports.first ?? 0) }
+        return groups
+    }
+}
+
 enum NetPortProbe {
     /// 列出本机 TCP 监听端口及所属进程；无需 root，读不到的系统进程不显示
     static func scan() -> [NetPortItem] {
@@ -1712,35 +1763,42 @@ struct DetailView: View {
             }
 
             sectionHeader(icon: "antenna.radiowaves.left", title: "端口占用",
-                          trailing: model.netPorts.isEmpty ? "未监听" : "TCP · \(model.netPorts.count) 个")
+                          trailing: model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count) 个应用")
 
-            if model.netPorts.isEmpty {
+            if model.netGroups.isEmpty {
                 Text("暂未发现本机监听端口")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 6) {
-                    ForEach(model.netPorts.prefix(16)) { item in
+                    ForEach(model.netGroups.prefix(12)) { group in
                         HStack(spacing: 8) {
-                            Image(systemName: "dot.radiowaves.left")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(accent)
-                                .frame(width: 20, height: 20)
-                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(accent.opacity(isDark ? 0.22 : 0.15)))
-                            Text(item.process)
+                            if let icon = group.icon {
+                                Image(nsImage: icon)
+                                    .resizable()
+                                    .frame(width: 20, height: 20)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            } else {
+                                Image(systemName: "dot.radiowaves.left")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(accent)
+                                    .frame(width: 20, height: 20)
+                                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(accent.opacity(isDark ? 0.22 : 0.15)))
+                            }
+                            Text(group.name)
                                 .font(.system(size: 11, design: .rounded))
                                 .lineLimit(1)
                             Spacer(minLength: 6)
-                            Text(":\(item.port) · PID \(item.pid)")
+                            Text(group.detail)
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                                 .lineLimit(1)
                         }
                     }
-                    if model.netPorts.count > 16 {
-                        Text("还有 \(model.netPorts.count - 16) 个…")
+                    if model.netGroups.count > 12 {
+                        Text("还有 \(model.netGroups.count - 12) 个应用…")
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
