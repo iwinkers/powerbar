@@ -7,7 +7,31 @@ enum BatteryCollector {
 
     /// 采集当前全部可读设备电量
     static func collect() -> [BatteryDevice] {
-        readBuiltinBattery() + readHIDAccessories() + IDeviceCollector.collect() + readRemoteDevice()
+        let hid = readHIDAccessories()
+        let ble = BleBatteryCollector.collect()
+
+        // 同名合并：BLE 经 GATT 读到电量后，覆盖 HID 注册表里读不到电量的空壳；
+        // 标识沿用 HID 条目，保证快照连续性。
+        var byName: [String: BatteryDevice] = [:]
+        for device in hid { byName[normalizeName(device.name)] = device }
+        for bleDevice in ble {
+            let key = normalizeName(bleDevice.name)
+            if let existing = byName[key] {
+                var merged = existing
+                if let level = bleDevice.level { merged.level = level }
+                merged.transport = bleDevice.transport
+                byName[key] = merged
+            } else {
+                byName[key] = bleDevice
+            }
+        }
+
+        return readBuiltinBattery() + Array(byName.values) + IDeviceCollector.collect() + readRemoteDevice()
+    }
+
+    /// 名称归一化：小写并去掉非字母数字字符，用于跨采集器同名匹配（空格 / 连字符差异忽略）。
+    private static func normalizeName(_ name: String) -> String {
+        name.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).joined()
     }
 
     /// 读取局域网内另一台 Mac（MacBook）推送过来的电量。
