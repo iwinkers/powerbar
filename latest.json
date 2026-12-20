@@ -1,8 +1,8 @@
 {
-  "version": "1.40.42",
-  "build": 109,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885050496101427.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.42/PowerBar-1.40.42.dmg",
-  "notes": "右键面板移除顶部功耗摘要四行（当前整机功耗、数据源、1 分钟平均·今日、本月累计），面板从历史用电入口开始；左键面板的实时功耗大数字区与电量统计保持不变。",
+  "version": "1.40.43",
+  "build": 110,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885050992903227.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.43/PowerBar-1.40.43.dmg",
+  "notes": "平滑右键「端口占用」内联展开/收起动画：展开收起走 0.18s 缓入缓出，列表淡入并从顶部滑入，箭头平滑翻转；面板高度在新布局完成后单次延后校准，消除两段跳变。",
   "releasedAt": "2026-12-20"
 }
