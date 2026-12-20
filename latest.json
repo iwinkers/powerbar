@@ -1,8 +1,8 @@
 {
-  "version": "1.40.49",
-  "build": 116,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885054326176787.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.49/PowerBar-1.40.49.dmg",
-  "notes": "加固端口占用采集链路：stderr 独立并发读取避免管道缓冲区死锁，子进程 5 秒超时兜底，采集标志可靠复位，强制刷新可打断上次未完成扫描；修复首次扫描卡死后面板一直显示「未监听」的问题。",
+  "version": "1.40.50",
+  "build": 117,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885056607764490.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.50/PowerBar-1.40.50.dmg",
+  "notes": "移除左键主面板底部残留的「右键图标」标注文字，界面更干净。",
   "releasedAt": "2026-12-20"
 }
