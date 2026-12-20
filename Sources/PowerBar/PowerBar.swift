@@ -553,12 +553,13 @@ final class PowerModel: ObservableObject {
         netPortCollecting = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let t0 = Date()
-            let items = NetPortProbe.scan()
+            let (items, proc) = NetPortProbe.scan()
+            // 应用列表枚举、父进程链追溯与图标读取一并放在后台队列，主线程只接收成品行
+            let rows = NetPortRow.build(from: items, proc: proc)
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
             DispatchQueue.main.async {
                 guard let self else { return }
-                // NSWorkspace 运行应用列表在主线程取用，避免后台队列返回空导致名称/图标缺失
-                self.netPorts = NetPortRow.build(from: items)
+                self.netPorts = rows
                 self.netPortElapsedMs = ms
                 self.netPortTime = Date()
                 self.netPortCollecting = false
@@ -1422,6 +1423,9 @@ struct NetPortItem: Identifiable, Equatable {
     let port: Int
     let process: String
     let pid: Int
+    let ppid: Int
+    let execPath: String
+    let args: String
 }
 
 /// 单个监听端口行：优先取所属 App 的本地化中文名，无 bundle 的系统进程回退进程名；保留真实 App 图标
@@ -1440,54 +1444,54 @@ struct NetPortRow: Identifiable {
         let symbol: String?
     }
 
-    static func build(from items: [NetPortItem]) -> [NetPortRow] {
+    static func build(from items: [NetPortItem], proc: [Int: NetPortProbe.ProcInfo]) -> [NetPortRow] {
         var appByPid: [Int32: NSRunningApplication] = [:]
         for app in NSWorkspace.shared.runningApplications {
             appByPid[app.processIdentifier] = app
         }
-        let info = NetPortProbe.processInfo()
 
         var rows: [NetPortRow] = []
         for it in items {
-            let r = resolve(pid: it.pid, fallbackName: it.process, appByPid: appByPid, info: info)
+            let r = resolve(item: it, appByPid: appByPid, proc: proc)
             rows.append(NetPortRow(id: it.id, port: it.port, pid: it.pid,
                                   name: r.name, icon: r.icon, symbol: r.symbol))
         }
         return rows
     }
 
-    private static func resolve(pid: Int, fallbackName: String,
+    private static func resolve(item: NetPortItem,
                                appByPid: [Int32: NSRunningApplication],
-                               info: [Int: NetPortProbe.PortProcessInfo]) -> Resolved {
+                               proc: [Int: NetPortProbe.ProcInfo]) -> Resolved {
         // 0. 自家 Python 电量服务：优先识别，避免被 Python 框架所在的 Xcode.app 抢走图标
-        if let p = info[pid], p.args.contains("remote_battery_server.py") {
+        if item.args.contains("remote_battery_server.py") {
             let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String
                 ?? Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "小电表"
             return Resolved(name: name, icon: NSApplication.shared.applicationIconImage, symbol: nil)
         }
         // 1. 直接命中 GUI 应用
-        if let app = appByPid[Int32(pid)] {
-            return Resolved(name: app.localizedName ?? fallbackName, icon: app.icon, symbol: nil)
+        if let app = appByPid[Int32(item.pid)] {
+            return Resolved(name: app.localizedName ?? item.process, icon: app.icon, symbol: nil)
         }
         // 2. 向上追溯父进程链，找归属 .app（helper / 内嵌 bundle 继承主程序图标）
-        var cursor = pid
+        var cursor = item.pid
         for _ in 0..<16 {
             if let app = appByPid[Int32(cursor)] {
-                return Resolved(name: app.localizedName ?? fallbackName, icon: app.icon, symbol: nil)
+                return Resolved(name: app.localizedName ?? item.process, icon: app.icon, symbol: nil)
             }
-            if let p = info[cursor], let bundle = bundleAppPath(in: p.args) {
+            let info = proc[cursor]
+            if let args = info?.args, let bundle = bundleAppPath(in: args) {
                 let img = NSWorkspace.shared.icon(forFile: bundle)
-                return Resolved(name: bundleDisplayName(bundle) ?? fallbackName, icon: img, symbol: nil)
+                return Resolved(name: bundleDisplayName(bundle) ?? item.process, icon: img, symbol: nil)
             }
-            guard let p = info[cursor], p.ppid != cursor, p.ppid > 1 else { break }
-            cursor = p.ppid
+            guard let info = info, info.ppid != cursor, info.ppid > 1 else { break }
+            cursor = info.ppid
         }
         // 3. 系统守护进程（launchd 领养或位于系统目录）：通用齿轮符号
-        if let p = info[pid], isSystemDaemon(ppid: p.ppid, execPath: p.execPath) {
-            return Resolved(name: fallbackName, icon: nil, symbol: "gearshape")
+        if let info = proc[item.pid], isSystemDaemon(ppid: info.ppid, execPath: info.execPath) {
+            return Resolved(name: item.process, icon: nil, symbol: "gearshape")
         }
         // 4. 其余未知进程：问号兜底
-        return Resolved(name: fallbackName, icon: nil, symbol: "questionmark")
+        return Resolved(name: item.process, icon: nil, symbol: "questionmark")
     }
 
     /// 从完整命令行中截取最近的 `.app` bundle 根路径（路径可能含空格，不能按空格切分）
@@ -1511,10 +1515,18 @@ struct NetPortRow: Identifiable {
 }
 
 enum NetPortProbe {
+    /// 单个进程的父进程 PID、可执行路径、命令行与 comm 名
+    struct ProcInfo {
+        let ppid: Int
+        let commName: String
+        let execPath: String
+        let args: String
+    }
+
     /// 列出本机 TCP 监听端口及所属进程；无需 root，读不到的系统进程不显示
-    static func scan() -> [NetPortItem] {
+    static func scan() -> (items: [NetPortItem], proc: [Int: ProcInfo]) {
         let text = run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN"])
-        let pidNames = pidProcessNames()
+        let proc = processMap()
         var seen = Set<String>()
         var items: [NetPortItem] = []
         for line in text.split(separator: "\n").dropFirst() {
@@ -1525,11 +1537,14 @@ enum NetPortProbe {
             guard let port = extractPort(name) else { continue }
             let key = "\(pid):\(port)"
             guard seen.insert(key).inserted else { continue }
-            let process = pidNames[pid] ?? String(cols[0])
-            items.append(NetPortItem(id: key, port: port, process: process, pid: pid))
+            let info = proc[pid]
+            items.append(NetPortItem(id: key, port: port,
+                process: info?.commName ?? String(cols[0]),
+                pid: pid, ppid: info?.ppid ?? 1,
+                execPath: info?.execPath ?? "", args: info?.args ?? ""))
         }
         items.sort { $0.port != $1.port ? $0.port < $1.port : $0.pid < $1.pid }
-        return items
+        return (items, proc)
     }
 
     private static func extractPort(_ name: String) -> Int? {
@@ -1541,35 +1556,17 @@ enum NetPortProbe {
         return Int(portText)
     }
 
-    /// PID 进程信息：父进程 PID、可执行路径、完整命令行
-    struct PortProcessInfo {
-        let ppid: Int
-        let execPath: String
-        let args: String
-    }
-
-    static func processInfo() -> [Int: PortProcessInfo] {
-        let text = run("/bin/ps", ["-axo", "pid=,ppid=,command="])
-        var map: [Int: PortProcessInfo] = [:]
+    /// 单次 ps 取全部进程的 ppid / comm / 命令行，避免此前两次 ps 分别取 comm 与 command
+    static func processMap() -> [Int: ProcInfo] {
+        let text = run("/bin/ps", ["-axo", "pid=,ppid=,comm=,command="])
+        var map: [Int: ProcInfo] = [:]
         for line in text.split(separator: "\n") {
             let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
             guard tokens.count >= 3, let pid = Int(tokens[0]), let ppid = Int(tokens[1]) else { continue }
-            let cmd = tokens[2...].joined(separator: " ")
-            let execPath = cmd.components(separatedBy: " ").first ?? cmd
-            map[pid] = PortProcessInfo(ppid: ppid, execPath: execPath, args: cmd)
-        }
-        return map
-    }
-
-    private static func pidProcessNames() -> [Int: String] {
-        let text = run("/bin/ps", ["-axo", "pid=,comm="])
-        var map: [Int: String] = [:]
-        for line in text.split(separator: "\n") {
-            let cols = line.split(separator: " ", omittingEmptySubsequences: true)
-            guard cols.count >= 2, let pid = Int(cols[0]) else { continue }
-            let full = cols[1...].joined(separator: " ")
-            let clean = full.trimmingCharacters(in: CharacterSet(charactersIn: "()"))
-            map[pid] = clean.components(separatedBy: "/").last ?? clean
+            let comm = tokens[2].trimmingCharacters(in: CharacterSet(charactersIn: "()"))
+            let command = tokens.count >= 4 ? tokens[3...].joined(separator: " ") : String(comm)
+            let execPath = command.components(separatedBy: " ").first ?? String(comm)
+            map[pid] = ProcInfo(ppid: ppid, commName: comm, execPath: execPath, args: command)
         }
         return map
     }
