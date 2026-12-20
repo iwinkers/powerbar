@@ -2089,12 +2089,13 @@ struct MenuPanelView: View {
                 }
             } label: { rowLabel("小组件设备") }
 
+            Button("刷新小组件") { onRefreshWidget() }
+
             Divider()
 
             Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
             Button("检查更新") { onCheckUpdate() }
             Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
-            Button("刷新小组件") { onRefreshWidget() }
 
             Button(action: onAbout) {
                 HStack {
