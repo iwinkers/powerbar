@@ -24,8 +24,8 @@ targets:
       properties:
         CFBundleDisplayName: 小电表
         CFBundleName: 小电表
-        CFBundleShortVersionString: "1.40.70"
-        CFBundleVersion: "137"
+        CFBundleShortVersionString: "1.40.71"
+        CFBundleVersion: "138"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"
@@ -46,7 +46,7 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Sources/PowerBar/PowerBar-Bridging-Header.h
         HEADER_SEARCH_PATHS: Sources/PowerBar
         SWIFT_VERSION: "5.0"
-        OTHER_LDFLAGS: -framework WidgetKit
+        OTHER_LDFLAGS: -framework WidgetKit -framework IOBluetooth
     dependencies:
       - target: PowerBarWidget
         embed: true
@@ -62,8 +62,8 @@ targets:
       properties:
         CFBundleDisplayName: 设备电量
         CFBundleName: PowerBarWidget
-        CFBundleShortVersionString: "1.40.70"
-        CFBundleVersion: "137"
+        CFBundleShortVersionString: "1.40.71"
+        CFBundleVersion: "138"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

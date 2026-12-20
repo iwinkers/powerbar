@@ -1,5 +1,6 @@
 import Foundation
 import IOKit
+import IOBluetooth
 
 /// 采集本机与外设电量：内置电池、IOKit 可见 HID 外设、局域网内另一台 Mac。
 /// Apple 移动设备（iPhone / iPad / Watch）见 IDeviceCollector。
@@ -7,26 +8,51 @@ enum BatteryCollector {
 
     /// 采集当前全部可读设备电量
     static func collect() -> [BatteryDevice] {
-        let hid = readHIDAccessories()
+        let btNames = btDisplayNameMap()
+        let hid = readHIDAccessories(btNames: btNames)
         let accps = AccpsCollector.collect()
 
         // 同名合并：pmset 通道读到电量后，覆盖 HID 注册表里读不到电量的空壳；
-        // 标识沿用 HID 条目，保证快照连续性。
+        // 标识沿用 HID 条目，保证快照连续性。改名后名称可能不一致，先用 VID-PID 兜底匹配。
         var byName: [String: BatteryDevice] = [:]
-        for device in hid { byName[normalizeName(device.name)] = device }
+        var byVidPid: [String: BatteryDevice] = [:]
+        for device in hid {
+            byName[normalizeName(device.name)] = device
+            if let v = device.vendorID, let p = device.productID {
+                byVidPid["\(v)-\(p)"] = device
+            }
+        }
         for accpsDevice in accps {
-            let key = normalizeName(accpsDevice.name)
-            if let existing = byName[key] {
+            var match = byName[normalizeName(accpsDevice.name)]
+            if match == nil, let v = accpsDevice.vendorID, let p = accpsDevice.productID {
+                match = byVidPid["\(v)-\(p)"]
+            }
+            if let existing = match {
                 var merged = existing
                 if let level = accpsDevice.level { merged.level = level }
                 merged.isCharging = accpsDevice.isCharging
-                byName[key] = merged
+                byName[normalizeName(merged.name)] = merged
+                if let v = merged.vendorID, let p = merged.productID {
+                    byVidPid["\(v)-\(p)"] = merged
+                }
             } else {
-                byName[key] = accpsDevice
+                byName[normalizeName(accpsDevice.name)] = accpsDevice
             }
         }
 
         return readBuiltinBattery() + Array(byName.values) + IDeviceCollector.collect() + readRemoteDevice()
+    }
+
+    /// 系统蓝牙设置里的重命名显示名：MAC 地址（小写）→ 显示名。
+    private static func btDisplayNameMap() -> [String: String] {
+        guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return [:] }
+        var map: [String: String] = [:]
+        for d in devices {
+            guard let addr = d.addressString?.lowercased(),
+                  let name = d.name, !name.isEmpty else { continue }
+            map[addr] = name
+        }
+        return map
     }
 
     /// 名称归一化：小写并去掉非字母数字字符，用于跨采集器同名匹配（空格 / 连字符差异忽略）。
@@ -107,7 +133,7 @@ enum BatteryCollector {
         "batteryPercent", "BatteryPercentRemaining", "DeviceBatteryPercent"
     ]
 
-    static func readHIDAccessories() -> [BatteryDevice] {
+    static func readHIDAccessories(btNames: [String: String] = [:]) -> [BatteryDevice] {
         var result: [BatteryDevice] = []
         let matchClasses = ["IOHIDDevice", "AppleBluetoothHIDDevice", "AppleUserHIDEventDriver"]
         for cls in matchClasses {
@@ -117,7 +143,7 @@ enum BatteryCollector {
                                               &iterator) == KERN_SUCCESS else { continue }
             var entry = IOIteratorNext(iterator)
             while entry != 0 {
-                if let dev = makeDevice(entry) { result.append(dev) }
+                if let dev = makeDevice(entry, btNames: btNames) { result.append(dev) }
                 IOObjectRelease(entry)
                 entry = IOIteratorNext(iterator)
             }
@@ -128,7 +154,7 @@ enum BatteryCollector {
         return result.filter { seen.insert($0.id).inserted }
     }
 
-    private static func makeDevice(_ entry: io_registry_entry_t) -> BatteryDevice? {
+    private static func makeDevice(_ entry: io_registry_entry_t, btNames: [String: String]) -> BatteryDevice? {
         let dict = props(entry)
         guard let product = dict["Product"] as? String, !product.isEmpty else { return nil }
 
@@ -146,15 +172,21 @@ enum BatteryCollector {
         }
         let serial = dict["SerialNumber"] as? String
         let vendor = dict["VendorID"] as? Int ?? 0
+        let productId = dict["ProductID"] as? Int
+        let address = (dict["DeviceAddress"] as? String)?.lowercased()
+        // 优先用系统蓝牙设置里的重命名显示名，回退到 HID 原始产品名
+        let displayName = address.flatMap { btNames[$0] } ?? product
         let id = serial ?? "\(transport)-\(vendor)-\(product)"
 
         return BatteryDevice(
             id: id,
-            name: product,
+            name: displayName,
             kind: kind,
             level: level,
             isCharging: false,
             transport: transport,
+            vendorID: vendor,
+            productID: productId,
             updatedAt: Date())
     }
 

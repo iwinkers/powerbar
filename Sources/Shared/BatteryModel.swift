@@ -20,6 +20,8 @@ struct BatteryDevice: Codable, Identifiable, Equatable {
     var level: Int?         // 0...100，nil 表示读不到
     var isCharging: Bool
     var transport: String   // Bluetooth / USB / BLE / Built-in / 局域网
+    var vendorID: Int?      // USB / Bluetooth 厂商 ID，用于跨采集器合并
+    var productID: Int?    // 产品 ID，用于跨采集器合并
     var updatedAt: Date
 }
 

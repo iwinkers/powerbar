@@ -52,6 +52,8 @@ enum AccpsCollector {
                 level: level,
                 isCharging: charging,
                 transport: transport,
+                vendorID: vendorId,
+                productID: productId,
                 updatedAt: Date()))
             _ = vendorId
             _ = productId
