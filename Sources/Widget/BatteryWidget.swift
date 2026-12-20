@@ -70,7 +70,8 @@ struct BatteryWidgetView: View {
         .padding(.vertical, family == .systemSmall ? 8 : 7)
         .widgetURL(URL(string: "powerbar://refresh"))
         .containerBackground(for: .widget) {
-            scheme == .dark ? Color(.windowBackgroundColor) : Color(red: 244/255, green: 244/255, blue: 244/255)
+            // 对齐系统电池小组件：半透明磨砂玻璃，透出桌面壁纸
+            Rectangle().fill(.ultraThinMaterial)
         }
     }
 }
