@@ -1870,6 +1870,40 @@ struct MenuPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
+            // 端口占用（置顶）
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    portsExpanded.toggle()
+                }
+                model.refreshNetPortsIfNeeded(force: true)
+            } label: {
+                HStack {
+                    Text("端口占用")
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(portsExpanded ? 180 : 0))
+                }
+                .frame(minWidth: 150)
+            }
+
+            if portsExpanded {
+                portsInlineSection
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            // 液态玻璃通透度滑杆：和主面板共用同一个持久化值（置顶）
+            HStack(spacing: 12) {
+                Text("液态玻璃")
+                Slider(value: $model.glassStrength, in: 0...1)
+                Text("\(Int((model.glassStrength * 100).rounded()))%")
+                    .monospacedDigit()
+                    .frame(width: 42, alignment: .trailing)
+            }
+
+            Divider()
+
             if history.count > 1 {
                 Menu {
                     ForEach(history, id: \.month) { row in
@@ -1877,8 +1911,6 @@ struct MenuPanelView: View {
                     }
                 } label: { rowLabel("历史用电") }
             }
-
-            Divider()
 
             Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
             Menu {
@@ -1909,27 +1941,7 @@ struct MenuPanelView: View {
                 Divider()
                 Button("自定义…") { onPickCustom() }
             } label: { rowLabel("主题色") }
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    portsExpanded.toggle()
-                }
-                model.refreshNetPortsIfNeeded(force: true)
-            } label: {
-                HStack {
-                    Text("端口占用")
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(portsExpanded ? 180 : 0))
-                }
-                .frame(minWidth: 150)
-            }
 
-            if portsExpanded {
-                portsInlineSection
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
             Divider()
 
             Button("检查更新") { onCheckUpdate() }
@@ -1947,17 +1959,6 @@ struct MenuPanelView: View {
             .padding(.vertical, 5)
 
             Button("退出 小电表") { onQuit() }
-
-            Divider()
-
-            // 液态玻璃通透度滑杆：和主面板共用同一个持久化值
-            HStack(spacing: 12) {
-                Text("液态玻璃")
-                Slider(value: $model.glassStrength, in: 0...1)
-                Text("\(Int((model.glassStrength * 100).rounded()))%")
-                    .monospacedDigit()
-                    .frame(width: 42, alignment: .trailing)
-            }
         }
         .padding(16)
         .frame(width: 320)
