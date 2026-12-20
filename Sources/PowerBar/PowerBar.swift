@@ -1983,32 +1983,9 @@ private struct AnchorView: NSViewRepresentable {
 /// 端口占用右侧二级面板：按应用分组，同应用可折叠；端口号右对齐
 struct PortSidePanelView: View {
     @ObservedObject var model: PowerModel
-    /// 展开的分组（按应用名），默认收起
-    @State private var expanded: Set<String> = []
 
-    private struct PortGroup: Identifiable {
-        let id: String
-        let name: String
-        let icon: NSImage?
-        var rows: [NetPortRow]
-    }
-
-    private var groups: [PortGroup] {
-        var order: [String] = []
-        var dict: [String: PortGroup] = [:]
-        for row in model.netPorts {
-            let key = row.name
-            if dict[key] == nil {
-                dict[key] = PortGroup(id: key, name: row.name, icon: row.icon, rows: [])
-                order.append(key)
-            }
-            dict[key]!.rows.append(row)
-        }
-        return order.map { key in
-            var g = dict[key]!
-            g.rows.sort { $0.port < $1.port }
-            return g
-        }
+    private var rows: [NetPortRow] {
+        model.netPorts.sorted { ($0.name, $0.port) < ($1.name, $1.port) }
     }
 
     var body: some View {
@@ -2018,47 +1995,17 @@ struct PortSidePanelView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(groups) { group in
-                    let isOpen = expanded.contains(group.id)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Button {
-                            if isOpen { expanded.remove(group.id) } else { expanded.insert(group.id) }
-                        } label: {
-                            HStack(spacing: 9) {
-                                appIcon(group.icon)
-                                Text(group.name)
-                                    .font(.system(size: 12.5, design: .rounded))
-                                    .lineLimit(1)
-                                Spacer(minLength: 6)
-                                if group.rows.count > 1 {
-                                    Text("\(group.rows.count)")
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(.secondary)
-                                } else {
-                                    Text("\(group.rows[0].port)")
-                                        .font(.system(size: 12))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        if isOpen {
-                            ForEach(group.rows) { row in
-                                HStack(spacing: 9) {
-                                    Spacer(minLength: 31)
-                                    Text("\(row.port)")
-                                        .font(.system(size: 12))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
+                ForEach(rows) { row in
+                    HStack(spacing: 9) {
+                        appIcon(row.icon)
+                        Text(row.name)
+                            .font(.system(size: 12.5, design: .rounded))
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Text("\(row.port)")
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
