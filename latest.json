@@ -1,8 +1,8 @@
 {
-  "version": "1.40.70",
-  "build": 137,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885108430886199.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.70/PowerBar-1.40.70.dmg",
-  "notes": "端口占用采集优化：进程解析与图标读取移到后台队列，合并两次 ps 为一次，消除点击卡顿。",
+  "version": "1.40.71",
+  "build": 138,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885109242788916.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.71/PowerBar-1.40.71.dmg",
+  "notes": "蓝牙外设按系统蓝牙重命名显示名展示，跨采集器合并增加 VID-PID 兜底。",
   "releasedAt": "2026-12-20"
 }
