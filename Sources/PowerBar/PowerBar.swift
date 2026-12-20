@@ -1912,7 +1912,6 @@ struct MenuPanelView: View {
                 } label: { rowLabel("历史用电") }
             }
 
-            Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
             Menu {
                 ForEach([DisplayPrecision.oneDecimal, .integer], id: \.rawValue) { p in
                     Button(p.title) { onSetPrecision(p) }
@@ -1944,6 +1943,7 @@ struct MenuPanelView: View {
 
             Divider()
 
+            Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
             Button("检查更新") { onCheckUpdate() }
             Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
 
