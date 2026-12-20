@@ -1,8 +1,8 @@
 {
-  "version": "1.40.63",
-  "build": 130,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885103794417795.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.63/PowerBar-1.40.63.dmg",
-  "notes": "小组件：点按立即刷新电量；电量圆环缩小，设备图标放大。",
+  "version": "1.40.64",
+  "build": 131,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885104121389108.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.64/PowerBar-1.40.64.dmg",
+  "notes": "小组件：圆环与设备图标尺寸回退到上一版观感，保留点按立即刷新。",
   "releasedAt": "2026-12-20"
 }

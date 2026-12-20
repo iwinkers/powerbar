@@ -74,7 +74,7 @@ struct BatteryRing: View {
         return "\(level)%"
     }
 
-    private var ringSize: CGFloat { family == .systemSmall ? 44 : 48 }
+    private var ringSize: CGFloat { family == .systemSmall ? 50 : 56 }
     private var ringWidth: CGFloat { 5 }
     private var numberSize: CGFloat { 12 }
 
@@ -101,7 +101,7 @@ struct BatteryRing: View {
                 }
                 if let device, let level {
                     Image(systemName: device.kind.symbol)
-                        .font(.system(size: 23))
+                        .font(.system(size: 20))
                         .foregroundStyle(.primary)
                     if device.isCharging {
                         // 浅色：黑色实心闪电 + 白色描边（对照系统电量小组件）；深色：反转为白色实心 + 黑色描边
