@@ -534,8 +534,11 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    /// 本机 TCP 监听端口，按所属应用聚合；5 分钟内不重复采集，打开面板时顺带刷新
-    @Published var netGroups: [NetAppGroup] = []
+    /// 本机 TCP 监听端口（按端口平铺）；5 分钟内不重复采集，打开面板时顺带刷新
+    @Published var netPorts: [NetPortRow] = []
+    /// 上次采集耗时（毫秒）与采集时间，用于面板头部展示
+    var netPortElapsedMs: Int?
+    var netPortTime: Date?
     private var netPortScanAt: Date?
     private var netPortCollecting = false
 
@@ -546,12 +549,15 @@ final class PowerModel: ObservableObject {
         netPortScanAt = Date()
         netPortCollecting = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
+            let t0 = Date()
             let items = NetPortProbe.scan()
+            let ms = Int(Date().timeIntervalSince(t0) * 1000)
             DispatchQueue.main.async {
                 guard let self else { return }
                 // NSWorkspace 运行应用列表在主线程取用，避免后台队列返回空导致名称/图标缺失
-                let groups = NetAppGroup.build(from: items)
-                self.netGroups = groups
+                self.netPorts = NetPortRow.build(from: items)
+                self.netPortElapsedMs = ms
+                self.netPortTime = Date()
                 self.netPortCollecting = false
             }
         }
@@ -1373,53 +1379,28 @@ struct NetPortItem: Identifiable, Equatable {
     let pid: Int
 }
 
-/// 按应用（PID）聚合的一组监听端口；带真实 App 图标，无 bundle 的系统进程回退 nil
-struct NetAppGroup: Identifiable {
-    let id: Int             // pid
+/// 单个监听端口行：优先取所属 App 的本地化中文名，无 bundle 的系统进程回退进程名；保留真实 App 图标
+struct NetPortRow: Identifiable {
+    let id: String          // "\(pid):\(port)"
+    let port: Int
     let pid: Int
     let name: String
-    let ports: [Int]
     let icon: NSImage?
 
-    /// 右侧摘要：≤3 个端口逐个列出，否则只显示端口数；末尾附 PID
-    var detail: String {
-        let nf = NumberFormatter()
-        nf.numberStyle = .decimal
-        nf.usesGroupingSeparator = true
-        let labels = ports.map { nf.string(from: NSNumber(value: $0)) ?? "\($0)" }
-        let portText: String
-        if labels.count <= 3 {
-            portText = labels.joined(separator: " · ")
-        } else {
-            portText = "\(labels.count) 个端口"
-        }
-        return "\(portText) · PID \(pid)"
-    }
-
-    static func build(from items: [NetPortItem]) -> [NetAppGroup] {
-        var byPid: [Int: (process: String, ports: [Int])] = [:]
-        for it in items {
-            var agg = byPid[it.pid] ?? (it.process, [])
-            agg.ports.append(it.port)
-            agg.process = it.process
-            byPid[it.pid] = agg
-        }
-
+    static func build(from items: [NetPortItem]) -> [NetPortRow] {
         var appByPid: [Int32: NSRunningApplication] = [:]
         for app in NSWorkspace.shared.runningApplications {
             appByPid[app.processIdentifier] = app
         }
 
-        var groups: [NetAppGroup] = []
-        for (pid, agg) in byPid {
-            let app = appByPid[Int32(pid)]
-            let name = app?.localizedName?.isEmpty == false ? app!.localizedName! : agg.process
-            let ports = agg.ports.sorted()
+        var rows: [NetPortRow] = []
+        for it in items {
+            let app = appByPid[Int32(it.pid)]
+            let name = app?.localizedName?.isEmpty == false ? app!.localizedName! : it.process
             let icon = app?.icon
-            groups.append(NetAppGroup(id: pid, pid: pid, name: name, ports: ports, icon: icon))
+            rows.append(NetPortRow(id: it.id, port: it.port, pid: it.pid, name: name, icon: icon))
         }
-        groups.sort { ($0.ports.first ?? 0) < ($1.ports.first ?? 0) }
-        return groups
+        return rows
     }
 }
 
@@ -1985,26 +1966,38 @@ struct MenuPanelView: View {
     }
 
     /// 面板内联展开的端口占用列表：与原独立面板一致（头部汇总 + 图标 + 进程名 + 端口/PID 摘要）
+    private static let portTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
     private var portsInlineSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "wifi")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                Text(model.netGroups.isEmpty ? "未监听" : "TCP · \(model.netGroups.count) 个应用")
-                    .font(.system(size: 10.5))
+                Text(model.netPorts.isEmpty ? "未监听" : "\(model.netPorts.count) 个监听端口")
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                if let ms = model.netPortElapsedMs, let t = model.netPortTime {
+                    Text("采集 \(ms)ms · \(Self.portTimeFormatter.string(from: t))")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
             }
 
-            if model.netGroups.isEmpty {
+            if model.netPorts.isEmpty {
                 Text("暂未发现本机监听端口")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(model.netGroups) { group in
+                ForEach(model.netPorts) { row in
                     HStack(spacing: 8) {
-                        if let icon = group.icon {
+                        if let icon = row.icon {
                             Image(nsImage: icon)
                                 .resizable()
                                 .frame(width: 20, height: 20)
@@ -2019,15 +2012,21 @@ struct MenuPanelView: View {
                                         .foregroundStyle(.secondary)
                                 )
                         }
-                        Text(group.name)
+                        Text("\(row.port)")
+                            .font(.system(size: 10.5))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        Text(row.name)
                             .font(.system(size: 11, design: .rounded))
                             .lineLimit(1)
                         Spacer(minLength: 6)
-                        Text(group.detail)
+                        Text("PID \(row.pid)")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
-                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
