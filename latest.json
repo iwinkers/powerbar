@@ -1,8 +1,8 @@
 {
-  "version": "1.40.51",
-  "build": 118,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885057029265415.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.51/PowerBar-1.40.51.dmg",
-  "notes": "端口占用列表改为按端口平铺展示：每行 App 图标 + 端口 + 应用名（优先中文名）+ PID，头部显示监听端口数、采集耗时与时间。",
+  "version": "1.40.52",
+  "build": 119,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885057571439671.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.52/PowerBar-1.40.52.dmg",
+  "notes": "小组件对齐参考卡片：浅色背景改为浅灰、底环灰度加深、电量绿改为亮绿色；读不到电量的外设不再显示图标与 --，有电量设备排在前面。",
   "releasedAt": "2026-12-20"
 }
