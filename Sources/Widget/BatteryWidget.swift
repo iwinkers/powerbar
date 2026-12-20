@@ -108,8 +108,9 @@ struct BatteryRing: View {
                         let fill: Color = scheme == .dark ? .white : .black
                         ZStack {
                             Image(systemName: "bolt.fill")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(outline)
+                                .scaleEffect(1.3)
                             Image(systemName: "bolt.fill")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(fill)
