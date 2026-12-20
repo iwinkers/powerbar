@@ -1842,7 +1842,6 @@ struct DetailView: View {
 /// 右键弹出的自定义玻璃面板：菜条目走 SwiftUI，半透明毛玻璃液态底，操作回调给 AppDelegate
 struct MenuPanelView: View {
     @ObservedObject var model: PowerModel
-    @State private var portsExpanded = false
     let history: [(month: String, wh: Double)]
     let loginOn: Bool
     let autoUpdateOn: Bool
@@ -1858,31 +1857,26 @@ struct MenuPanelView: View {
     let onAbout: () -> Void
     let onQuit: () -> Void
     let onResize: () -> Void
+    /// 点击「端口占用」：在该行右侧弹出二级端口面板
+    let onShowPorts: () -> Void
+    /// 注册锚点视图，供二级面板定位
+    let onPortAnchor: (NSView) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            // 端口占用（置顶）
+            // 端口占用（置顶）：点击后在右侧弹出二级端口面板
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    portsExpanded.toggle()
-                }
-                model.refreshNetPortsIfNeeded(force: true)
+                onShowPorts()
             } label: {
                 HStack {
                     Text("端口占用")
                     Spacer()
-                    Image(systemName: "chevron.down")
+                    Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(portsExpanded ? 180 : 0))
                 }
                 .frame(minWidth: 150)
-            }
-
-            // 内联端口列表：纯淡入淡出，不再做上下滑动，避免滑动位移与面板尺寸变化叠在一起产生两段式跳变
-            if portsExpanded {
-                portsInlineSection
-                    .transition(.opacity)
+                .background(AnchorView(onAppear: onPortAnchor))
             }
 
             // 液态玻璃通透度滑杆：和主面板共用同一个持久化值（置顶）
@@ -1956,24 +1950,48 @@ struct MenuPanelView: View {
         .frame(width: 320)
         .font(.system(size: 12.5))
         .background(LiquidGlassBackground(strength: model.glassStrength))
-        .onChange(of: portsExpanded) { _, _ in
-            // 收起时退出动画期间视图仍占布局，末尾再补一次重测，确保面板高度回落到收起态；
-            // 展开时即时重测，避免面板尺寸停留在旧高度
-            onResize()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { onResize() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { onResize() }
+    }
+
+    private func rowLabel(_ text: String) -> some View {
+        HStack {
+            Text(text)
+            Spacer()
         }
     }
 
-    /// 面板内联展开的端口占用列表：与原独立面板一致（头部汇总 + 图标 + 进程名 + 端口/PID 摘要）
+    /// 底部版本号行：小电表 1.40.9（build 76）
+    private var versionText: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return "小电表 \(v)（build \(b)）"
+    }
+}
+
+/// 把 SwiftUI 行的锚点 NSView 回传给 AppDelegate，供二级 NSPopover 定位
+private struct AnchorView: NSViewRepresentable {
+    let onAppear: (NSView) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async { onAppear(v) }
+        return v
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+/// 端口占用右侧二级面板：头部汇总 + 按端口平铺的列表（图标 + 端口 + 中文名 + PID）
+struct PortSidePanelView: View {
+    @ObservedObject var model: PowerModel
+
     private static let portTimeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
         return f
     }()
 
-    private var portsInlineSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "wifi")
                     .font(.system(size: 11, weight: .semibold))
@@ -1995,57 +2013,50 @@ struct MenuPanelView: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(model.netPorts) { row in
-                    HStack(spacing: 8) {
-                        if let icon = row.icon {
-                            Image(nsImage: icon)
-                                .resizable()
-                                .frame(width: 20, height: 20)
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        } else {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color.secondary.opacity(0.22))
-                                .frame(width: 20, height: 20)
-                                .overlay(
-                                    Image(systemName: "questionmark")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(.secondary)
-                                )
+                ScrollView {
+                    VStack(spacing: 9) {
+                        ForEach(model.netPorts) { row in
+                            HStack(spacing: 8) {
+                                if let icon = row.icon {
+                                    Image(nsImage: icon)
+                                        .resizable()
+                                        .frame(width: 20, height: 20)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                } else {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(Color.secondary.opacity(0.22))
+                                        .frame(width: 20, height: 20)
+                                        .overlay(
+                                            Image(systemName: "questionmark")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundStyle(.secondary)
+                                        )
+                                }
+                                Text("\(row.port)")
+                                    .font(.system(size: 10.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                Text(row.name)
+                                    .font(.system(size: 11, design: .rounded))
+                                    .lineLimit(1)
+                                Spacer(minLength: 6)
+                                Text("PID \(row.pid)")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        Text("\(row.port)")
-                            .font(.system(size: 10.5))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                        Text(row.name)
-                            .font(.system(size: 11, design: .rounded))
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        Text("PID \(row.pid)")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.secondary)
                     }
                 }
+                .frame(maxHeight: 320)
             }
         }
-        .padding(.horizontal, 4)
-    }
-
-    private func rowLabel(_ text: String) -> some View {
-        HStack {
-            Text(text)
-            Spacer()
-        }
-    }
-
-    /// 底部版本号行：小电表 1.40.9（build 76）
-    private var versionText: String {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        return "小电表 \(v)（build \(b)）"
+        .padding(12)
+        .frame(width: 280)
+        .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 }
 
@@ -2602,6 +2613,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var host: NSHostingController<AnyView>!
     private var menuPopover: NSPopover!
     private var menuHost: NSHostingController<MenuPanelView>!
+    private var portPopover: NSPopover!
+    private var portHost: NSHostingController<PortSidePanelView>!
+    private var portAnchor: NSView?
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
     private var appearanceObservation: NSKeyValueObservation?
@@ -2647,6 +2661,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuPopover.contentViewController = menuHost
         menuHost.view.layoutSubtreeIfNeeded()
         menuPopover.contentSize = menuHost.view.fittingSize
+
+        // 端口占用二级面板：从「端口占用」行右侧滑出
+        portPopover = NSPopover()
+        portPopover.behavior = .transient
+        portHost = NSHostingController(rootView: makePortPanel())
+        portPopover.contentViewController = portHost
+        portHost.view.layoutSubtreeIfNeeded()
+        portPopover.contentSize = portHost.view.fittingSize
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -3115,6 +3137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popover.performClose(nil)
         } else {
             if menuPopover.isShown { menuPopover.performClose(nil) }
+            if portPopover.isShown { portPopover.performClose(nil) }
             host.view.layoutSubtreeIfNeeded()
             model.refreshPortsIfNeeded()
             model.refreshNetPortsIfNeeded()
@@ -3160,8 +3183,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
             onAbout: { [weak self] in self?.menuAbout() },
             onQuit: { [weak self] in self?.menuQuit() },
-            onResize: { [weak self] in self?.refitMenu() }
+            onResize: { [weak self] in self?.refitMenu() },
+            onShowPorts: { [weak self] in self?.togglePortSide() },
+            onPortAnchor: { [weak self] view in self?.portAnchor = view }
         )
+    }
+
+    private func makePortPanel() -> PortSidePanelView {
+        PortSidePanelView(model: model)
+    }
+
+    /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
+    private func togglePortSide() {
+        if portPopover.isShown {
+            portPopover.performClose(nil)
+            return
+        }
+        guard let anchor = portAnchor else { return }
+        model.refreshNetPortsIfNeeded(force: true)
+        portHost.rootView = makePortPanel()
+        portHost.view.layoutSubtreeIfNeeded()
+        portPopover.contentSize = portHost.view.fittingSize
+        portPopover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minX)
     }
 
     /// 内联展开/收起后按新内容重算右键面板高度
@@ -3174,6 +3217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let button = statusItem.button else { return }
         // 主面板与右键玻璃面板互斥，不同时叠着
         if popover.isShown { popover.performClose(nil) }
+        if portPopover.isShown { portPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
         // 打开右键面板时强制刷新端口占用，供「端口占用」子菜单展示最新聚合结果
