@@ -1,8 +1,8 @@
 {
-  "version": "1.40.72",
-  "build": 139,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885109902218316.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.72/PowerBar-1.40.72.dmg",
-  "notes": "小组件电量数字回到圆环内底部缺口，底环底部断开让位，图标留在环心居中。",
+  "version": "1.40.73",
+  "build": 140,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885110231489580.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.73/PowerBar-1.40.73.dmg",
+  "notes": "补蓝牙隐私使用说明，修复移动机首次读取蓝牙外设时被系统隐私策略中断退出；小组件电量数字回到圆环内底部缺口布局。",
   "releasedAt": "2026-12-20"
 }
