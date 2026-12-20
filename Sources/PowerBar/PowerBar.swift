@@ -1980,65 +1980,84 @@ private struct AnchorView: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
-/// 端口占用右侧二级面板：头部汇总 + 按端口平铺的列表（图标 + 端口 + 中文名）
+/// 端口占用右侧二级面板：按应用分组，同应用可折叠；端口号右对齐
 struct PortSidePanelView: View {
     @ObservedObject var model: PowerModel
+    /// 展开的分组（按应用名），默认收起
+    @State private var expanded: Set<String> = []
 
-    private static let portTimeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        return f
-    }()
+    private struct PortGroup: Identifiable {
+        let id: String
+        let name: String
+        let icon: NSImage?
+        var rows: [NetPortRow]
+    }
+
+    private var groups: [PortGroup] {
+        var order: [String] = []
+        var dict: [String: PortGroup] = [:]
+        for row in model.netPorts {
+            let key = row.name
+            if dict[key] == nil {
+                dict[key] = PortGroup(id: key, name: row.name, icon: row.icon, rows: [])
+                order.append(key)
+            }
+            dict[key]!.rows.append(row)
+        }
+        return order.map { key in
+            var g = dict[key]!
+            g.rows.sort { $0.port < $1.port }
+            return g
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                Image(systemName: "wifi")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(model.netPorts.isEmpty ? "未监听" : "\(model.netPorts.count) 个监听端口")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                if let ms = model.netPortElapsedMs, let t = model.netPortTime {
-                    Text("采集 \(ms)ms · \(Self.portTimeFormatter.string(from: t))")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
-
+        VStack(alignment: .leading, spacing: 8) {
             if model.netPorts.isEmpty {
                 Text("暂未发现本机监听端口")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
-                VStack(spacing: 10) {
-                    ForEach(model.netPorts) { row in
-                        HStack(spacing: 9) {
-                            if let icon = row.icon {
-                                Image(nsImage: icon)
-                                    .resizable()
-                                    .frame(width: 22, height: 22)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            } else {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.secondary.opacity(0.22))
-                                    .frame(width: 22, height: 22)
-                                    .overlay(
-                                        Image(systemName: "questionmark")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(.secondary)
-                                    )
+                ForEach(groups) { group in
+                    let isOpen = expanded.contains(group.id)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            if isOpen { expanded.remove(group.id) } else { expanded.insert(group.id) }
+                        } label: {
+                            HStack(spacing: 9) {
+                                appIcon(group.icon)
+                                Text(group.name)
+                                    .font(.system(size: 12.5, design: .rounded))
+                                    .lineLimit(1)
+                                Spacer(minLength: 6)
+                                if group.rows.count > 1 {
+                                    Text("\(group.rows.count)")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Text("\(group.rows[0].port)")
+                                        .font(.system(size: 12))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
                             }
-                            Text(row.name)
-                                .font(.system(size: 12.5, design: .rounded))
-                                .lineLimit(1)
-                            Text("\(row.port)")
-                                .font(.system(size: 12))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                            Spacer(minLength: 6)
+                        }
+                        .buttonStyle(.plain)
+
+                        if isOpen {
+                            ForEach(group.rows) { row in
+                                HStack(spacing: 9) {
+                                    Spacer(minLength: 31)
+                                    Text("\(row.port)")
+                                        .font(.system(size: 12))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
                 }
@@ -2047,6 +2066,25 @@ struct PortSidePanelView: View {
         .padding(14)
         .frame(width: 330)
         .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+
+    @ViewBuilder
+    private func appIcon(_ icon: NSImage?) -> some View {
+        if let icon {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 22, height: 22)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        } else {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.secondary.opacity(0.22))
+                .frame(width: 22, height: 22)
+                .overlay(
+                    Image(systemName: "questionmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                )
+        }
     }
 }
 
@@ -3194,8 +3232,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         portHost.rootView = makePortPanel()
         portHost.view.layoutSubtreeIfNeeded()
         portPopover.contentSize = portHost.view.fittingSize
-        // 优先从锚点行右侧弹出；右侧无空间时 NSPopover 自动翻到左侧
-        portPopover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxX)
+        // 优先从锚点行右侧弹出；右侧无空间时 NSPopover 自动翻到左侧。
+        // 锚点取行右缘外侧（越过面板内边距），避免侧面板压住右键菜单面板背景
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        portPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
     /// 内联展开/收起后按新内容重算右键面板高度

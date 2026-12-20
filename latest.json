@@ -1,8 +1,8 @@
 {
-  "version": "1.40.61",
-  "build": 128,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885063542369555.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.61/PowerBar-1.40.61.dmg",
-  "notes": "端口占用面板每行顺序改为 图标、应用名、端口号，去掉行尾箭头。",
+  "version": "1.40.62",
+  "build": 129,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885099310231593.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.62/PowerBar-1.40.62.dmg",
+  "notes": "端口占用面板：同应用分组可折叠，端口号右对齐，去掉顶部汇总行，侧面板不再压住菜单面板。",
   "releasedAt": "2026-12-20"
 }
