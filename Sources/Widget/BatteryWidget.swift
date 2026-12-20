@@ -100,48 +100,58 @@ struct BatteryRing: View {
     }
 
     var body: some View {
-        VStack(spacing: family == .systemSmall ? 5 : 4) {
-            ZStack {
-                // 完整灰色底环
+        ZStack {
+            if let level {
+                // 底环：底部断开让位给环内数字（上下两段灰弧）
+                Circle()
+                    .trim(from: 0, to: 0.40)
+                    .stroke(.secondary.opacity(0.35), lineWidth: ringWidth)
+                    .rotationEffect(.degrees(-90))
+                    .scaleEffect(x: -1, y: 1)
+                Circle()
+                    .trim(from: 0.60, to: 1)
+                    .stroke(.secondary.opacity(0.35), lineWidth: ringWidth)
+                    .rotationEffect(.degrees(-90))
+                    .scaleEffect(x: -1, y: 1)
+                Circle()
+                    .trim(from: 0, to: CGFloat(level) / 100)
+                    .stroke(levelColor, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    // 水平镜像，电量弧沿左侧向下（与参考组件一致）
+                    .scaleEffect(x: -1, y: 1)
+            } else {
+                // 读不到电量的空环：完整灰环，无图标无数字
                 Circle()
                     .stroke(.secondary.opacity(0.35), lineWidth: ringWidth)
-                if let level {
-                    Circle()
-                        .trim(from: 0, to: CGFloat(level) / 100)
-                        .stroke(levelColor, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        // 水平镜像，电量弧沿左侧向下（与参考组件一致）
-                        .scaleEffect(x: -1, y: 1)
-                }
-                if let device, let level {
+            }
+            if let device, let level {
+                VStack(spacing: 2) {
                     Image(systemName: device.kind.symbol)
                         .font(.system(size: 20))
                         .foregroundStyle(.primary)
-                    if device.isCharging {
-                        // 浅色：黑色实心闪电 + 白色描边（对照系统电量小组件）；深色：反转为白色实心 + 黑色描边
-                        let outline: Color = scheme == .dark ? .black : .white
-                        let fill: Color = scheme == .dark ? .white : .black
-                        ZStack {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(outline)
-                                .scaleEffect(1.3)
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(fill)
-                        }
-                        .offset(y: -(ringSize / 2 - 2))
+                    Text(levelText)
+                        .font(.system(size: numberSize, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                }
+                if device.isCharging {
+                    // 浅色：黑色实心闪电 + 白色描边（对照系统电量小组件）；深色：反转为白色实心 + 黑色描边
+                    let outline: Color = scheme == .dark ? .black : .white
+                    let fill: Color = scheme == .dark ? .white : .black
+                    ZStack {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(outline)
+                            .scaleEffect(1.3)
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(fill)
                     }
+                    .offset(y: -(ringSize / 2 - 2))
                 }
             }
-            .frame(width: ringSize, height: ringSize)
-            if let level {
-                Text(levelText)
-                    .font(.system(size: numberSize, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-            }
         }
+        .frame(width: ringSize, height: ringSize)
     }
 }
 
