@@ -1,8 +1,8 @@
 {
-  "version": "1.40.45",
-  "build": 112,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885052349241415.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.45/PowerBar-1.40.45.dmg",
-  "notes": "右键面板布局调整：「端口占用」按钮与「液态玻璃」滑杆移到面板最顶部，其余偏好项顺序不变。",
+  "version": "1.40.46",
+  "build": 113,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885052532764696.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.46/PowerBar-1.40.46.dmg",
+  "notes": "右键面板布局调整：「开机自启动」开关移到「检查更新」正上方，其余项顺序不变。",
   "releasedAt": "2026-12-20"
 }
