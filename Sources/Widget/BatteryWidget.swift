@@ -70,12 +70,8 @@ struct BatteryWidgetView: View {
         .padding(.vertical, family == .systemSmall ? 8 : 12)
         .widgetURL(URL(string: "powerbar://refresh"))
         .containerBackground(for: .widget) {
-            // macOS 26+ 使用系统原生 Liquid Glass；旧版回退磨砂材料
-            if #available(macOS 26.0, *) {
-                Rectangle().fill(.clear).glassEffect(.regular)
-            } else {
-                Rectangle().fill(.ultraThinMaterial)
-            }
+            // 系统可移除背景：fullColor 下显示磨砂卡片；clear/tinted 外观下系统自动替换为主题 Liquid Glass
+            ContainerRelativeShape().fill(.ultraThinMaterial)
         }
     }
 }

@@ -1,8 +1,8 @@
 {
-  "version": "1.40.88",
-  "build": 155,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885126005730387.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.88/PowerBar-1.40.88.dmg",
-  "notes": "端口图标解析：辅助进程向上追溯父级 .app 继承主程序图标；系统守护进程显示齿轮符号；自家 Python 电量服务用小电表自身图标。",
+  "version": "1.40.89",
+  "build": 156,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885126854070363.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.89/PowerBar-1.40.89.dmg",
+  "notes": "回正小组件背景：移除在 WidgetKit 扩展内静默无效的 glassEffect，containerBackground 改用系统可移除材质，clear/tinted 外观下由系统替换为主题 Liquid Glass。",
   "releasedAt": "2026-12-21"
 }
