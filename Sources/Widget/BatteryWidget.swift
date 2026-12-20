@@ -30,9 +30,23 @@ struct BatteryWidgetView: View {
     @Environment(\.colorScheme) private var scheme
 
     private var devices: [BatteryDevice] {
-        let d = entry.snapshot?.devices ?? []
-        // 有电量的设备排在前面，读不到电量的沉到末尾（与参考卡片布局一致）
-        return d.sorted { ($0.level != nil) && ($1.level == nil) }
+        let prefs = SharedStore.loadPrefs()
+        let hidden = Set(prefs.hiddenIDs)
+        let orderScheme = WidgetOrderScheme(rawValue: prefs.orderScheme) ?? .phoneWatchPad
+        let visible = (entry.snapshot?.devices ?? []).filter { !hidden.contains($0.id) }
+        switch orderScheme {
+        case .batteryLevel:
+            // 电量从高到低，读不到电量的沉到末尾
+            return visible.sorted { ($0.level ?? -1) > ($1.level ?? -1) }
+        default:
+            let rank = Dictionary(uniqueKeysWithValues: (orderScheme.kindOrder ?? []).enumerated().map { ($0.element, $0.offset) })
+            return visible.sorted { a, b in
+                let ra = rank[a.kind] ?? 99, rb = rank[b.kind] ?? 99
+                if ra != rb { return ra < rb }
+                // 同类型内：有电量的在前，其次电量高者在前
+                return (a.level ?? -1) > (b.level ?? -1)
+            }
+        }
     }
 
     private var slotCount: Int {
@@ -127,22 +141,6 @@ struct BatteryRing: View {
                     .monospacedDigit()
                     .foregroundStyle(.primary)
             }
-        }
-    }
-}
-
-extension BatteryDevice.Kind {
-    var symbol: String {
-        switch self {
-        case .mac: return "laptopcomputer"
-        case .keyboard: return "keyboard"
-        case .mouse: return "computermouse"
-        case .trackpad: return "rectangle.split.2x1"
-        case .headset: return "headphones"
-        case .phone: return "iphone"
-        case .pad: return "ipad"
-        case .watch: return "applewatch"
-        case .other: return "questionmark"
         }
     }
 }

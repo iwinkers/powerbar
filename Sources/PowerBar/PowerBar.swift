@@ -488,6 +488,9 @@ final class PowerModel: ObservableObject {
     @Published var netUp: Double = 0        // 上传，字节/秒
     @Published var netDown: Double = 0      // 下载，字节/秒
     @Published var devices: [BatteryDevice] = []
+    /// 小组件展示偏好：被隐藏的设备 id 集合 + 排序方案
+    @Published var hiddenDeviceIDs: Set<String> = []
+    @Published var widgetOrderScheme: String = WidgetOrderScheme.phoneWatchPad.rawValue
 
     var memoryUsage: Double {
         memoryTotal > 0 ? min(1, Double(memoryUsed) / Double(memoryTotal)) : 0
@@ -629,6 +632,14 @@ final class PowerModel: ObservableObject {
            storedG >= 0 && storedG <= 1 {
             glassStrength = storedG
         }
+        if let hidden = UserDefaults.standard.array(forKey: "widgetHiddenIDs") as? [String] {
+            hiddenDeviceIDs = Set(hidden)
+        }
+        if let scheme = UserDefaults.standard.string(forKey: "widgetOrderScheme"),
+           WidgetOrderScheme(rawValue: scheme) != nil {
+            widgetOrderScheme = scheme
+        }
+        persistWidgetPrefs()
         loadTodayEnergy()
         refreshSource()
         refreshDisks()
@@ -773,6 +784,40 @@ final class PowerModel: ObservableObject {
                 WidgetCenter.shared.reloadAllTimelines()
                 self.batteryCollecting = false
             }
+        }
+    }
+
+    /// 持久化小组件显隐/排序偏好，并同步到共享容器供 appex 读取，随后刷新时间线
+    private func persistWidgetPrefs() {
+        UserDefaults.standard.set(Array(hiddenDeviceIDs), forKey: "widgetHiddenIDs")
+        UserDefaults.standard.set(widgetOrderScheme, forKey: "widgetOrderScheme")
+        SharedStore.savePrefs(WidgetPrefs(hiddenIDs: Array(hiddenDeviceIDs),
+                                          orderScheme: widgetOrderScheme))
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// 切换某台设备在小组件中的显示/隐藏
+    func toggleDeviceHidden(_ id: String) {
+        if hiddenDeviceIDs.contains(id) {
+            hiddenDeviceIDs.remove(id)
+        } else {
+            hiddenDeviceIDs.insert(id)
+        }
+        persistWidgetPrefs()
+    }
+
+    /// 切换小组件排序方案
+    func setWidgetOrderScheme(_ raw: String) {
+        guard WidgetOrderScheme(rawValue: raw) != nil else { return }
+        widgetOrderScheme = raw
+        persistWidgetPrefs()
+    }
+
+    /// 右键菜单「刷新小组件」：立即重采电量，再刷新小组件时间线
+    func refreshWidget() {
+        refreshDevices()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
@@ -1861,6 +1906,12 @@ struct MenuPanelView: View {
     let onShowPorts: () -> Void
     /// 注册锚点视图，供二级面板定位
     let onPortAnchor: (NSView) -> Void
+    /// 手动刷新小组件：重采电量并刷新时间线
+    let onRefreshWidget: () -> Void
+    /// 切换某台设备在小组件中的显示/隐藏
+    let onToggleDevice: (String) -> Void
+    /// 切换小组件排序方案
+    let onSetOrderScheme: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -1927,11 +1978,42 @@ struct MenuPanelView: View {
                 Button("自定义…") { onPickCustom() }
             } label: { rowLabel("主题色") }
 
+            Menu {
+                Menu("设备排序") {
+                    ForEach(WidgetOrderScheme.allCases, id: \.rawValue) { scheme in
+                        Button(scheme.label) { onSetOrderScheme(scheme.rawValue) }
+                    }
+                }
+                Divider()
+                if model.devices.isEmpty {
+                    Text("暂无可显示设备")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(model.devices) { device in
+                        Button {
+                            onToggleDevice(device.id)
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: device.kind.symbol)
+                                    .font(.system(size: 11))
+                                Text(device.name).lineLimit(1)
+                                Spacer()
+                                if !model.hiddenDeviceIDs.contains(device.id) {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                            }
+                        }
+                    }
+                }
+            } label: { rowLabel("小组件设备") }
+
             Divider()
 
             Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
             Button("检查更新") { onCheckUpdate() }
             Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
+            Button("刷新小组件") { onRefreshWidget() }
 
             Button(action: onAbout) {
                 HStack {
@@ -3160,7 +3242,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onQuit: { [weak self] in self?.menuQuit() },
             onResize: { [weak self] in self?.refitMenu() },
             onShowPorts: { [weak self] in self?.togglePortSide() },
-            onPortAnchor: { [weak self] view in self?.portAnchor = view }
+            onPortAnchor: { [weak self] view in self?.portAnchor = view },
+            onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
+            onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
+            onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) }
         )
     }
 
@@ -3358,22 +3443,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 // MARK: - 设备电量展示辅助
-
-extension BatteryDevice.Kind {
-    var symbol: String {
-        switch self {
-        case .mac: return "laptopcomputer"
-        case .keyboard: return "keyboard"
-        case .mouse: return "computermouse"
-        case .trackpad: return "rectangle.split.2x1"
-        case .headset: return "headphones"
-        case .phone: return "iphone"
-        case .pad: return "ipad"
-        case .watch: return "applewatch"
-        case .other: return "questionmark"
-        }
-    }
-}
 
 extension BatteryDevice {
     var levelText: String {
