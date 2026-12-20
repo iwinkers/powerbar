@@ -136,10 +136,12 @@ struct BatteryRing: View {
                 }
             }
             .frame(width: ringSize, height: ringSize)
-            Text(levelText)
-                .font(.system(size: numberSize, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
+            if device != nil {
+                Text(levelText)
+                    .font(.system(size: numberSize, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
         }
     }
 }
