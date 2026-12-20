@@ -1888,9 +1888,10 @@ struct MenuPanelView: View {
                 .frame(minWidth: 150)
             }
 
+            // 内联端口列表：纯淡入淡出，不再做上下滑动，避免滑动位移与面板尺寸变化叠在一起产生两段式跳变
             if portsExpanded {
                 portsInlineSection
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
             }
 
             // 液态玻璃通透度滑杆：和主面板共用同一个持久化值（置顶）
@@ -1964,10 +1965,12 @@ struct MenuPanelView: View {
         .frame(width: 320)
         .font(.system(size: 12.5))
         .background(LiquidGlassBackground(strength: model.glassStrength))
-        .animation(.easeInOut(duration: 0.18), value: portsExpanded)
         .onChange(of: portsExpanded) { _, _ in
-            // 单次延后校准：等 SwiftUI 完成新布局后再按 fittingSize 调整面板高度，避免同步取到旧高度造成两段跳变
-            DispatchQueue.main.async { onResize() }
+            // 收起时退出动画期间视图仍占布局，末尾再补一次重测，确保面板高度回落到收起态；
+            // 展开时即时重测，避免面板尺寸停留在旧高度
+            onResize()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { onResize() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { onResize() }
         }
     }
 
