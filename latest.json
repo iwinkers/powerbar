@@ -1,8 +1,8 @@
 {
-  "version": "1.40.80",
-  "build": 147,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885116268466378.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.80/PowerBar-1.40.80.dmg",
-  "notes": "小组件空设备槽位不显示 --，离线保留条目仍展示图标与电量（读不到时显示 --）。",
+  "version": "1.40.81",
+  "build": 148,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885117830420600.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.81/PowerBar-1.40.81.dmg",
+  "notes": "修复端口占用面板中应用图标与名称/端口号块的垂直对齐。",
   "releasedAt": "2026-12-21"
 }

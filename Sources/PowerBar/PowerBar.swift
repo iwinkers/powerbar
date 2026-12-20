@@ -2184,7 +2184,7 @@ struct PortSidePanelView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(rows) { row in
-                    HStack(alignment: .top, spacing: 9) {
+                    HStack(alignment: .center, spacing: 9) {
                         appIcon(row.icon, symbol: row.symbol)
                         VStack(alignment: .trailing, spacing: 4) {
                             HStack(spacing: 8) {
