@@ -1497,21 +1497,30 @@ struct NetPortRow: Identifiable {
         }
         // 1. 直接命中 GUI 应用
         if let app = appByPid[Int32(item.pid)] {
-            return AppResolved(name: app.localizedName ?? item.process, icon: app.icon, symbol: nil)
+            return AppResolved(name: app.localizedName ?? item.process,
+                               icon: appIcon(fallback: app), symbol: nil)
         }
-        // 2. 向上追溯父进程链，找归属 .app（helper / 内嵌 bundle 继承主程序图标）
+        // 2. 向上追溯父进程链，找归属 .app（helper / 内嵌 bundle / .appex 插件继承主程序图标）
         var cursor = item.pid
         for _ in 0..<16 {
             if let app = appByPid[Int32(cursor)] {
-                return AppResolved(name: app.localizedName ?? item.process, icon: app.icon, symbol: nil)
+                return AppResolved(name: app.localizedName ?? item.process,
+                                   icon: appIcon(fallback: app), symbol: nil)
             }
             let info = proc[cursor]
-            if let args = info?.args, let bundle = bundleAppPath(in: args) {
+            if let text = info?.args ?? info?.execPath, let bundle = bundleRoot(in: text) {
                 let img = NSWorkspace.shared.icon(forFile: bundle)
-                return AppResolved(name: bundleDisplayName(bundle) ?? item.process, icon: img, symbol: nil)
+                return AppResolved(name: bundleDisplayName(bundle) ?? item.process,
+                                   icon: img, symbol: nil)
             }
             guard let info = info, info.ppid != cursor, info.ppid > 1 else { break }
             cursor = info.ppid
+        }
+        // 2b. 沙箱化网络扩展/后台进程：ps 暴露不出可执行路径，仅留下 bundle id（如 io.tailscale.ipn），按 id 反查归属 App
+        if let bid = bundleIdCandidate(args: item.args, process: item.process),
+           let matched = appForBundleId(bid) {
+            let img = NSWorkspace.shared.icon(forFile: matched.url.path)
+            return AppResolved(name: matched.name, icon: img, symbol: nil)
         }
         // 3. 系统守护进程（launchd 领养或位于系统目录）：通用齿轮符号
         if let info = proc[item.pid], isSystemDaemon(ppid: info.ppid, execPath: info.execPath) {
@@ -1521,10 +1530,71 @@ struct NetPortRow: Identifiable {
         return AppResolved(name: item.process, icon: nil, symbol: "questionmark")
     }
 
-    /// 从完整命令行中截取最近的 `.app` bundle 根路径（路径可能含空格，不能按空格切分）
-    private static func bundleAppPath(in args: String) -> String? {
-        guard let range = args.range(of: ".app") else { return nil }
-        return String(args[..<range.upperBound])
+    /// 注册 App 图标为空时，按 bundleURL 回取一次图标，避免落到问号兜底
+    private static func appIcon(fallback app: NSRunningApplication) -> NSImage? {
+        if let icon = app.icon { return icon }
+        guard let url = app.bundleURL else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    /// 从路径/命令行中提取归属 .app bundle 根路径；路径含空格不误切，.appex 插件向上回溯到外层 .app
+    private static func bundleRoot(in text: String) -> String? {
+        guard let slash = text.firstIndex(of: "/") else { return nil }
+        let path = String(text[slash...])
+        let segments = path.split(separator: "/", omittingEmptySubsequences: true)
+        var appIndex: Int?
+        for i in segments.indices where segments[i].hasSuffix(".app") { appIndex = i }
+        if appIndex == nil {
+            for i in segments.indices where segments[i].hasSuffix(".appex") {
+                for j in stride(from: i - 1, through: 0, by: -1) {
+                    if segments[j].hasSuffix(".app") { appIndex = j; break }
+                }
+                if appIndex != nil { break }
+            }
+        }
+        guard let ai = appIndex else { return nil }
+        return "/" + segments[0...ai].joined(separator: "/")
+    }
+
+    /// 从 args/comm 中提取纯 bundle id 候选（无路径、点分标识符，去掉外层括号）
+    private static func bundleIdCandidate(args: String, process: String) -> String? {
+        let tokens = [args.split(separator: " ").first.map(String.init) ?? "", process]
+        for raw in tokens {
+            let t = raw.trimmingCharacters(in: CharacterSet(charactersIn: "()[]\"'"))
+            guard !t.contains("/"), t.contains("."),
+                  t.range(of: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$", options: .regularExpression) != nil
+            else { continue }
+            return t
+        }
+        return nil
+    }
+
+    private static var appByIdCache: [String: (url: URL, name: String)] = [:]
+
+    /// 按 bundle id 前缀反查 /Applications 下的归属 App（结果缓存，避免每次扫描磁盘）
+    private static func appForBundleId(_ bundleId: String) -> (url: URL, name: String)? {
+        if let cached = appByIdCache[bundleId] { return cached }
+        let dirs = ["/Applications", "/Applications/Utilities", "/System/Applications",
+                    NSHomeDirectory() + "/Applications"]
+        for dir in dirs {
+            guard let entries = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
+            for entry in entries where entry.hasSuffix(".app") {
+                let appPath = dir + "/" + entry
+                guard let b = Bundle(path: appPath),
+                      let ident = b.infoDictionary?["CFBundleIdentifier"] as? String else { continue }
+                let match = ident == bundleId
+                    || ident.hasPrefix(bundleId + ".")
+                    || bundleId.hasPrefix(ident + ".")
+                guard match else { continue }
+                let name = b.localizedInfoDictionary?["CFBundleDisplayName"] as? String
+                    ?? b.infoDictionary?["CFBundleDisplayName"] as? String
+                    ?? entry.replacingOccurrences(of: ".app", with: "")
+                let result = (URL(fileURLWithPath: appPath), name)
+                appByIdCache[bundleId] = result
+                return result
+            }
+        }
+        return nil
     }
 
     private static func bundleDisplayName(_ bundle: String) -> String? {

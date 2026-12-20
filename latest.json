@@ -1,8 +1,8 @@
 {
-  "version": "1.40.84",
-  "build": 151,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885124076437508.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.84/PowerBar-1.40.84.dmg",
-  "notes": "小组件在磨砂材料底上叠加液态玻璃层：对角厚度渐变、斜向镜面条纹、顶部高光与底部内反射，深浅色自适应。",
+  "version": "1.40.85",
+  "build": 152,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885124974973961.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.85/PowerBar-1.40.85.dmg",
+  "notes": "端口面板图标解析加固：bundle 路径按目录分段提取、.appex 回溯外层 .app、按 bundle id 反查归属 App、App 图标为空时按 bundleURL 回取，减少问号兜底。",
   "releasedAt": "2026-12-21"
 }
