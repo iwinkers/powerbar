@@ -61,13 +61,13 @@ struct BatteryWidgetView: View {
 
     var body: some View {
         let slots = (0..<slotCount).map { devices.indices.contains($0) ? devices[$0] : nil }
-        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 14) {
+        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 18) {
             ForEach(slots.indices, id: \.self) { i in
                 BatteryRing(device: slots[i])
             }
         }
         .padding(.horizontal, family == .systemSmall ? 8 : 3)
-        .padding(.vertical, family == .systemSmall ? 8 : 10)
+        .padding(.vertical, family == .systemSmall ? 8 : 12)
         .widgetURL(URL(string: "powerbar://refresh"))
         .containerBackground(for: .widget) {
             // 对齐系统电池小组件：半透明磨砂玻璃，透出桌面壁纸
@@ -89,9 +89,9 @@ struct BatteryRing: View {
         return "\(level)%"
     }
 
-    private var ringSize: CGFloat { family == .systemSmall ? 50 : 50 }
+    private var ringSize: CGFloat { family == .systemSmall ? 50 : 46 }
     private var ringWidth: CGFloat { 5 }
-    private var numberSize: CGFloat { 12 }
+    private var numberSize: CGFloat { family == .systemSmall ? 12 : 11 }
 
     private var levelColor: Color {
         guard let level else { return .secondary }
@@ -101,7 +101,7 @@ struct BatteryRing: View {
     }
 
     var body: some View {
-        VStack(spacing: family == .systemSmall ? 5 : 3) {
+        VStack(spacing: family == .systemSmall ? 5 : 2) {
             ZStack {
                 // 完整灰色底环
                 Circle()
@@ -116,7 +116,7 @@ struct BatteryRing: View {
                 }
                 if let device {
                     Image(systemName: device.kind.symbol)
-                        .font(.system(size: 20))
+                        .font(.system(size: family == .systemSmall ? 20 : 18))
                         .foregroundStyle(.primary)
                     if device.isCharging, level != nil {
                         // 浅色：黑色实心闪电 + 白色描边（对照系统电量小组件）；深色：反转为白色实心 + 黑色描边
@@ -136,12 +136,12 @@ struct BatteryRing: View {
                 }
             }
             .frame(width: ringSize, height: ringSize)
-            if device != nil {
-                Text(levelText)
-                    .font(.system(size: numberSize, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-            }
+            Text(device != nil ? levelText : "")
+                .font(.system(size: numberSize, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .frame(height: 16)
+                .opacity(device != nil ? 1 : 0)
         }
     }
 }
