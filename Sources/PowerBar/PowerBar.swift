@@ -1980,7 +1980,7 @@ private struct AnchorView: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
-/// 端口占用右侧二级面板：头部汇总 + 按端口平铺的列表（图标 + 端口 + 中文名 + PID）
+/// 端口占用右侧二级面板：头部汇总 + 按端口平铺的列表（图标 + 端口 + 中文名）
 struct PortSidePanelView: View {
     @ObservedObject var model: PowerModel
 
@@ -2039,10 +2039,6 @@ struct PortSidePanelView: View {
                                 .font(.system(size: 12.5, design: .rounded))
                                 .lineLimit(1)
                             Spacer(minLength: 6)
-                            Text("PID \(row.pid)")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.secondary)
