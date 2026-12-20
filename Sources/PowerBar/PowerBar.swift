@@ -2031,17 +2031,14 @@ struct PortSidePanelView: View {
                                             .foregroundStyle(.secondary)
                                     )
                             }
+                            Text(row.name)
+                                .font(.system(size: 12.5, design: .rounded))
+                                .lineLimit(1)
                             Text("\(row.port)")
                                 .font(.system(size: 12))
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
-                            Text(row.name)
-                                .font(.system(size: 12.5, design: .rounded))
-                                .lineLimit(1)
                             Spacer(minLength: 6)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.secondary)
                         }
                     }
                 }
