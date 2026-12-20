@@ -1,8 +1,8 @@
 {
-  "version": "1.40.46",
-  "build": 113,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885052532764696.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.46/PowerBar-1.40.46.dmg",
-  "notes": "右键面板布局调整：「开机自启动」开关移到「检查更新」正上方，其余项顺序不变。",
+  "version": "1.40.47",
+  "build": 114,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885052795329556.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.47/PowerBar-1.40.47.dmg",
+  "notes": "小组件充电闪电按系统深浅色取色：浅色模式黑色实心 + 白色描边，深色模式白色实心 + 黑色描边。",
   "releasedAt": "2026-12-20"
 }
