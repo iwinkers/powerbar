@@ -1,8 +1,8 @@
 {
-  "version": "1.40.83",
-  "build": 150,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885123762952248.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.83/PowerBar-1.40.83.dmg",
-  "notes": "中号小组件纵向松绑：圆环 46、数字 11pt，数字槽位等高预留对齐基线，两行间距加大。",
+  "version": "1.40.84",
+  "build": 151,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885124076437508.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.84/PowerBar-1.40.84.dmg",
+  "notes": "小组件在磨砂材料底上叠加液态玻璃层：对角厚度渐变、斜向镜面条纹、顶部高光与底部内反射，深浅色自适应。",
   "releasedAt": "2026-12-21"
 }
