@@ -2186,15 +2186,11 @@ struct PortSidePanelView: View {
                 ForEach(rows) { row in
                     HStack(alignment: .center, spacing: 9) {
                         appIcon(row.icon, symbol: row.symbol)
-                        VStack(alignment: .trailing, spacing: 4) {
-                            HStack(spacing: 8) {
-                                Text(row.name)
-                                    .font(.system(size: 12.5, design: .rounded))
-                                    .lineLimit(1)
-                                Spacer(minLength: 8)
-                            }
-                            PortFlow(ports: row.ports)
-                        }
+                        Text(row.name)
+                            .font(.system(size: 12.5, design: .rounded))
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        PortFlow(ports: row.ports)
                     }
                 }
             }
@@ -2244,39 +2240,37 @@ private struct PortFlowLayout: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
 
-    private func lines(_ subviews: Subviews, maxWidth: CGFloat) -> (lines: [[Int]], widths: [CGFloat]) {
-        var widths: [CGFloat] = []
+    private func lineLayout(_ subviews: Subviews, maxWidth: CGFloat) -> (lines: [[Int]], widths: [CGFloat], heights: [CGFloat]) {
+        let widths = subviews.map { $0.dimensions(in: .unspecified).width }
+        let heights = subviews.map { $0.dimensions(in: .unspecified).height }
+        let wrap = maxWidth > 1
         var lines: [[Int]] = [[]]
         var lineWidth: CGFloat = 0
-        for (i, v) in subviews.enumerated() {
-            let d = v.dimensions(in: .unspecified)
-            widths.append(d.width)
+        for (i, w) in widths.enumerated() {
             if lines[0].isEmpty {
-                lines[0] = [i]; lineWidth = d.width
-            } else if lineWidth + spacing + d.width <= maxWidth {
-                lineWidth += spacing + d.width
+                lines[0] = [i]; lineWidth = w
+            } else if !wrap || lineWidth + spacing + w <= maxWidth {
+                lineWidth += spacing + w
                 lines[lines.count - 1].append(i)
             } else {
-                lines.append([i]); lineWidth = d.width
+                lines.append([i]); lineWidth = w
             }
         }
-        return (lines, widths)
+        return (lines, widths, heights)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        let maxWidth = proposal.width ?? 0
-        let (lines, widths) = lines(subviews, maxWidth: maxWidth)
-        let heights = subviews.map { $0.dimensions(in: .unspecified).height }
+        let available = proposal.width ?? .infinity
+        let (lines, widths, heights) = lineLayout(subviews, maxWidth: available)
         let lineHeights = lines.map { $0.map { heights[$0] }.max() ?? 0 }
         let totalH = lineHeights.reduce(0, +) + lineSpacing * CGFloat(max(0, lines.count - 1))
         let lineWidths = lines.map { $0.map { widths[$0] }.reduce(0, +) + spacing * CGFloat($0.count - 1) }
         let totalW = lineWidths.max() ?? 0
-        return CGSize(width: min(totalW, maxWidth), height: totalH)
+        return CGSize(width: totalW, height: totalH)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        let (lines, widths) = lines(subviews, maxWidth: bounds.width)
-        let heights = subviews.map { $0.dimensions(in: .unspecified).height }
+        let (lines, widths, heights) = lineLayout(subviews, maxWidth: bounds.width)
         var y = bounds.minY
         for line in lines {
             let w = line.map { widths[$0] }.reduce(0, +) + spacing * CGFloat(line.count - 1)
