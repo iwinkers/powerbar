@@ -61,7 +61,7 @@ struct BatteryWidgetView: View {
 
     var body: some View {
         let slots = (0..<slotCount).map { devices.indices.contains($0) ? devices[$0] : nil }
-        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 18) {
+        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 15) {
             ForEach(slots.indices, id: \.self) { i in
                 BatteryRing(device: slots[i])
             }
