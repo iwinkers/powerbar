@@ -1,8 +1,8 @@
 {
-  "version": "1.40.86",
-  "build": 153,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885125217934345.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.86/PowerBar-1.40.86.dmg",
-  "notes": "中号小组件两行间距略微收紧，布局更紧凑。",
+  "version": "1.40.87",
+  "build": 154,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885125676968248.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.87/PowerBar-1.40.87.dmg",
+  "notes": "小组件背景改用系统原生 Liquid Glass（glassEffect），移除自绘渐变叠加层，对齐系统电池小组件观感。",
   "releasedAt": "2026-12-21"
 }
