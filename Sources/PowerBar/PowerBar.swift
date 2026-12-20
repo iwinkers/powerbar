@@ -1428,17 +1428,23 @@ struct NetPortItem: Identifiable, Equatable {
     let args: String
 }
 
-/// 单个监听端口行：优先取所属 App 的本地化中文名，无 bundle 的系统进程回退进程名；保留真实 App 图标
+/// 监听端口分组行：同一应用（解析后的名称/图标/兜底符号）聚合到一组，端口号升序排列；优先取所属 App 本地化中文名，无 bundle 的系统进程回退进程名
 struct NetPortRow: Identifiable {
-    let id: String          // "\(pid):\(port)"
-    let port: Int
-    let pid: Int
+    let id: String          // 分组键：名称 + 兜底符号
     let name: String
     let icon: NSImage?
     /// icon 为空时回退的 SF Symbol 名称
     let symbol: String?
+    let ports: [Int]
 
     private struct Resolved {
+        let name: String
+        let icon: NSImage?
+        let symbol: String?
+        let port: Int
+    }
+
+    private struct AppResolved {
         let name: String
         let icon: NSImage?
         let symbol: String?
@@ -1450,48 +1456,67 @@ struct NetPortRow: Identifiable {
             appByPid[app.processIdentifier] = app
         }
 
-        var rows: [NetPortRow] = []
+        var resolved: [Resolved] = []
         for it in items {
             let r = resolve(item: it, appByPid: appByPid, proc: proc)
-            rows.append(NetPortRow(id: it.id, port: it.port, pid: it.pid,
-                                  name: r.name, icon: r.icon, symbol: r.symbol))
+            resolved.append(Resolved(name: r.name, icon: r.icon, symbol: r.symbol, port: it.port))
         }
-        return rows
+
+        // 按应用聚合：同名同兜底符号归为一组；图标取首个非空
+        var groups: [String: (name: String, icon: NSImage?, symbol: String?, ports: [Int])] = [:]
+        var order: [String] = []
+        for r in resolved {
+            let key = "\(r.name)|\(r.symbol ?? "")"
+            if groups[key] == nil {
+                groups[key] = (r.name, r.icon, r.symbol, [])
+                order.append(key)
+            }
+            groups[key]!.ports.append(r.port)
+            if groups[key]!.icon == nil, let ic = r.icon {
+                groups[key]!.icon = ic
+            }
+        }
+
+        return order.map { key in
+            let g = groups[key]!
+            return NetPortRow(id: key, name: g.name, icon: g.icon, symbol: g.symbol,
+                              ports: g.ports.sorted())
+        }
     }
 
     private static func resolve(item: NetPortItem,
                                appByPid: [Int32: NSRunningApplication],
-                               proc: [Int: NetPortProbe.ProcInfo]) -> Resolved {
+                               proc: [Int: NetPortProbe.ProcInfo]) -> AppResolved {
         // 0. 自家 Python 电量服务：优先识别，避免被 Python 框架所在的 Xcode.app 抢走图标
         if item.args.contains("remote_battery_server.py") {
             let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String
                 ?? Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "小电表"
-            return Resolved(name: name, icon: NSApplication.shared.applicationIconImage, symbol: nil)
+            return AppResolved(name: name, icon: NSApplication.shared.applicationIconImage, symbol: nil)
         }
         // 1. 直接命中 GUI 应用
         if let app = appByPid[Int32(item.pid)] {
-            return Resolved(name: app.localizedName ?? item.process, icon: app.icon, symbol: nil)
+            return AppResolved(name: app.localizedName ?? item.process, icon: app.icon, symbol: nil)
         }
         // 2. 向上追溯父进程链，找归属 .app（helper / 内嵌 bundle 继承主程序图标）
         var cursor = item.pid
         for _ in 0..<16 {
             if let app = appByPid[Int32(cursor)] {
-                return Resolved(name: app.localizedName ?? item.process, icon: app.icon, symbol: nil)
+                return AppResolved(name: app.localizedName ?? item.process, icon: app.icon, symbol: nil)
             }
             let info = proc[cursor]
             if let args = info?.args, let bundle = bundleAppPath(in: args) {
                 let img = NSWorkspace.shared.icon(forFile: bundle)
-                return Resolved(name: bundleDisplayName(bundle) ?? item.process, icon: img, symbol: nil)
+                return AppResolved(name: bundleDisplayName(bundle) ?? item.process, icon: img, symbol: nil)
             }
             guard let info = info, info.ppid != cursor, info.ppid > 1 else { break }
             cursor = info.ppid
         }
         // 3. 系统守护进程（launchd 领养或位于系统目录）：通用齿轮符号
         if let info = proc[item.pid], isSystemDaemon(ppid: info.ppid, execPath: info.execPath) {
-            return Resolved(name: item.process, icon: nil, symbol: "gearshape")
+            return AppResolved(name: item.process, icon: nil, symbol: "gearshape")
         }
         // 4. 其余未知进程：问号兜底
-        return Resolved(name: item.process, icon: nil, symbol: "questionmark")
+        return AppResolved(name: item.process, icon: nil, symbol: "questionmark")
     }
 
     /// 从完整命令行中截取最近的 `.app` bundle 根路径（路径可能含空格，不能按空格切分）
@@ -2141,32 +2166,33 @@ private struct AnchorView: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
-/// 端口占用右侧二级面板：按应用分组，同应用可折叠；端口号右对齐
+/// 端口占用右侧二级面板：按应用分组，同应用端口号流式排列、每行右对齐，一行放不下自动换行
 struct PortSidePanelView: View {
     @ObservedObject var model: PowerModel
 
     private var rows: [NetPortRow] {
-        model.netPorts.sorted { ($0.name, $0.port) < ($1.name, $1.port) }
+        model.netPorts.sorted { $0.name < $1.name }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if model.netPorts.isEmpty {
                 Text("暂未发现本机监听端口")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(rows) { row in
-                    HStack(spacing: 9) {
+                    HStack(alignment: .top, spacing: 9) {
                         appIcon(row.icon, symbol: row.symbol)
-                        Text(row.name)
-                            .font(.system(size: 12.5, design: .rounded))
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        Text("\(row.port)")
-                            .font(.system(size: 12))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            HStack(spacing: 8) {
+                                Text(row.name)
+                                    .font(.system(size: 12.5, design: .rounded))
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                            }
+                            PortFlow(ports: row.ports)
+                        }
                     }
                 }
             }
@@ -2192,6 +2218,73 @@ struct PortSidePanelView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                 )
+        }
+    }
+}
+
+/// 端口号流式布局：从左往右排列，每行靠右对齐，放不下自动换行
+private struct PortFlow: View {
+    let ports: [Int]
+
+    var body: some View {
+        PortFlowLayout(spacing: 6, lineSpacing: 4) {
+            ForEach(ports, id: \.self) { port in
+                Text("\(port)")
+                    .font(.system(size: 12, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct PortFlowLayout: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    private func lines(_ subviews: Subviews, maxWidth: CGFloat) -> (lines: [[Int]], widths: [CGFloat]) {
+        var widths: [CGFloat] = []
+        var lines: [[Int]] = [[]]
+        var lineWidth: CGFloat = 0
+        for (i, v) in subviews.enumerated() {
+            let d = v.dimensions(in: .unspecified)
+            widths.append(d.width)
+            if lines[0].isEmpty {
+                lines[0] = [i]; lineWidth = d.width
+            } else if lineWidth + spacing + d.width <= maxWidth {
+                lineWidth += spacing + d.width
+                lines[lines.count - 1].append(i)
+            } else {
+                lines.append([i]); lineWidth = d.width
+            }
+        }
+        return (lines, widths)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let maxWidth = proposal.width ?? 0
+        let (lines, widths) = lines(subviews, maxWidth: maxWidth)
+        let heights = subviews.map { $0.dimensions(in: .unspecified).height }
+        let lineHeights = lines.map { $0.map { heights[$0] }.max() ?? 0 }
+        let totalH = lineHeights.reduce(0, +) + lineSpacing * CGFloat(max(0, lines.count - 1))
+        let lineWidths = lines.map { $0.map { widths[$0] }.reduce(0, +) + spacing * CGFloat($0.count - 1) }
+        let totalW = lineWidths.max() ?? 0
+        return CGSize(width: min(totalW, maxWidth), height: totalH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let (lines, widths) = lines(subviews, maxWidth: bounds.width)
+        let heights = subviews.map { $0.dimensions(in: .unspecified).height }
+        var y = bounds.minY
+        for line in lines {
+            let w = line.map { widths[$0] }.reduce(0, +) + spacing * CGFloat(line.count - 1)
+            var x = bounds.maxX - w   // 每行端口号右对齐
+            let h = line.map { heights[$0] }.max() ?? 0
+            for i in line {
+                subviews[i].place(at: CGPoint(x: x, y: y), proposal: .unspecified)
+                x += widths[i] + spacing
+            }
+            y += h + lineSpacing
         }
     }
 }
