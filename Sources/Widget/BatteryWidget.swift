@@ -62,6 +62,7 @@ struct BatteryWidgetView: View {
 struct BatteryRing: View {
     let device: BatteryDevice?
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
 
     private var level: Int? { device?.level }
     private var levelText: String {
@@ -99,13 +100,16 @@ struct BatteryRing: View {
                         .font(.system(size: 17))
                         .foregroundStyle(.primary)
                     if device.isCharging {
+                        // 浅色：黑色实心闪电 + 白色描边（对照系统电量小组件）；深色：反转为白色实心 + 黑色描边
+                        let outline: Color = scheme == .dark ? .black : .white
+                        let fill: Color = scheme == .dark ? .white : .black
                         ZStack {
                             Image(systemName: "bolt.fill")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.black)
+                                .foregroundStyle(outline)
                             Image(systemName: "bolt.fill")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(fill)
                         }
                         .offset(y: -(ringSize / 2 - 2))
                     }
