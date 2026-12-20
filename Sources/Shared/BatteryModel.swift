@@ -53,8 +53,8 @@ enum WidgetOrderScheme: String, CaseIterable, Codable {
 
     var label: String {
         switch self {
-        case .phoneWatchPad: return "手机 › 手表 › 平板 › 外设"
-        case .phonePadWatch: return "手机 › 平板 › 手表 › 外设"
+        case .phoneWatchPad: return "电脑 › 平板 › 手机 › 手表 › 外设"
+        case .phonePadWatch: return "电脑 › 手机 › 平板 › 手表 › 外设"
         case .batteryLevel: return "按电量从高到低"
         }
     }
@@ -62,9 +62,9 @@ enum WidgetOrderScheme: String, CaseIterable, Codable {
     var kindOrder: [BatteryDevice.Kind]? {
         switch self {
         case .phoneWatchPad:
-            return [.phone, .watch, .pad, .keyboard, .mouse, .headset, .trackpad, .mac, .other]
+            return [.mac, .pad, .phone, .watch, .keyboard, .mouse, .headset, .trackpad, .other]
         case .phonePadWatch:
-            return [.phone, .pad, .watch, .keyboard, .mouse, .headset, .trackpad, .mac, .other]
+            return [.mac, .phone, .pad, .watch, .keyboard, .mouse, .headset, .trackpad, .other]
         case .batteryLevel:
             return nil
         }
