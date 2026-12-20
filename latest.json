@@ -1,8 +1,8 @@
 {
-  "version": "1.40.47",
-  "build": 114,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885052795329556.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.47/PowerBar-1.40.47.dmg",
-  "notes": "小组件充电闪电按系统深浅色取色：浅色模式黑色实心 + 白色描边，深色模式白色实心 + 黑色描边。",
+  "version": "1.40.48",
+  "build": 115,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885053261463706.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.48/PowerBar-1.40.48.dmg",
+  "notes": "端口占用内联展开/收起改为纯淡入淡出，去掉上下滑动位移；补两次高度重测，修正收起后面板高度回落不及时的跳变。",
   "releasedAt": "2026-12-20"
 }
