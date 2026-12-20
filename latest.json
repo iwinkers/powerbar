@@ -1,8 +1,8 @@
 {
-  "version": "1.40.53",
-  "build": 120,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885058093395972.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.53/PowerBar-1.40.53.dmg",
-  "notes": "端口占用改为右侧二级弹出面板：点击「端口占用」在该行右侧展开列表，保留 App 图标、端口、中文名与 PID。",
+  "version": "1.40.55",
+  "build": 122,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885060159795275.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.55/PowerBar-1.40.55.dmg",
+  "notes": "端口占用侧面板：优先从锚点行右侧弹出、右侧无空间再落左侧；面板放大到覆盖全部端口免滚动；内部图标与文字加大。",
   "releasedAt": "2026-12-20"
 }

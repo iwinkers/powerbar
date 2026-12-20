@@ -1991,18 +1991,18 @@ struct PortSidePanelView: View {
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
                 Image(systemName: "wifi")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Text(model.netPorts.isEmpty ? "未监听" : "\(model.netPorts.count) 个监听端口")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 4)
                 if let ms = model.netPortElapsedMs, let t = model.netPortTime {
                     Text("采集 \(ms)ms · \(Self.portTimeFormatter.string(from: t))")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
@@ -2010,52 +2010,49 @@ struct PortSidePanelView: View {
 
             if model.netPorts.isEmpty {
                 Text("暂未发现本机监听端口")
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
-                ScrollView {
-                    VStack(spacing: 9) {
-                        ForEach(model.netPorts) { row in
-                            HStack(spacing: 8) {
-                                if let icon = row.icon {
-                                    Image(nsImage: icon)
-                                        .resizable()
-                                        .frame(width: 20, height: 20)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                } else {
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(Color.secondary.opacity(0.22))
-                                        .frame(width: 20, height: 20)
-                                        .overlay(
-                                            Image(systemName: "questionmark")
-                                                .font(.system(size: 10, weight: .semibold))
-                                                .foregroundStyle(.secondary)
-                                        )
-                                }
-                                Text("\(row.port)")
-                                    .font(.system(size: 10.5))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                                Text(row.name)
-                                    .font(.system(size: 11, design: .rounded))
-                                    .lineLimit(1)
-                                Spacer(minLength: 6)
-                                Text("PID \(row.pid)")
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.secondary)
+                VStack(spacing: 10) {
+                    ForEach(model.netPorts) { row in
+                        HStack(spacing: 9) {
+                            if let icon = row.icon {
+                                Image(nsImage: icon)
+                                    .resizable()
+                                    .frame(width: 22, height: 22)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            } else {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color.secondary.opacity(0.22))
+                                    .frame(width: 22, height: 22)
+                                    .overlay(
+                                        Image(systemName: "questionmark")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(.secondary)
+                                    )
                             }
+                            Text("\(row.port)")
+                                .font(.system(size: 12))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                            Text(row.name)
+                                .font(.system(size: 12.5, design: .rounded))
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text("PID \(row.pid)")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
-                .frame(maxHeight: 320)
             }
         }
-        .padding(12)
-        .frame(width: 280)
+        .padding(14)
+        .frame(width: 330)
         .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 }
@@ -3204,7 +3201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         portHost.rootView = makePortPanel()
         portHost.view.layoutSubtreeIfNeeded()
         portPopover.contentSize = portHost.view.fittingSize
-        portPopover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minX)
+        // 优先从锚点行右侧弹出；右侧无空间时 NSPopover 自动翻到左侧
+        portPopover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxX)
     }
 
     /// 内联展开/收起后按新内容重算右键面板高度
