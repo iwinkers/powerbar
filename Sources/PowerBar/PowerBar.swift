@@ -1431,21 +1431,82 @@ struct NetPortRow: Identifiable {
     let pid: Int
     let name: String
     let icon: NSImage?
+    /// icon 为空时回退的 SF Symbol 名称
+    let symbol: String?
+
+    private struct Resolved {
+        let name: String
+        let icon: NSImage?
+        let symbol: String?
+    }
 
     static func build(from items: [NetPortItem]) -> [NetPortRow] {
         var appByPid: [Int32: NSRunningApplication] = [:]
         for app in NSWorkspace.shared.runningApplications {
             appByPid[app.processIdentifier] = app
         }
+        let info = NetPortProbe.processInfo()
 
         var rows: [NetPortRow] = []
         for it in items {
-            let app = appByPid[Int32(it.pid)]
-            let name = app?.localizedName?.isEmpty == false ? app!.localizedName! : it.process
-            let icon = app?.icon
-            rows.append(NetPortRow(id: it.id, port: it.port, pid: it.pid, name: name, icon: icon))
+            let r = resolve(pid: it.pid, fallbackName: it.process, appByPid: appByPid, info: info)
+            rows.append(NetPortRow(id: it.id, port: it.port, pid: it.pid,
+                                  name: r.name, icon: r.icon, symbol: r.symbol))
         }
         return rows
+    }
+
+    private static func resolve(pid: Int, fallbackName: String,
+                               appByPid: [Int32: NSRunningApplication],
+                               info: [Int: NetPortProbe.PortProcessInfo]) -> Resolved {
+        // 0. 自家 Python 电量服务：优先识别，避免被 Python 框架所在的 Xcode.app 抢走图标
+        if let p = info[pid], p.args.contains("remote_battery_server.py") {
+            let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String
+                ?? Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "小电表"
+            return Resolved(name: name, icon: NSApplication.shared.applicationIconImage, symbol: nil)
+        }
+        // 1. 直接命中 GUI 应用
+        if let app = appByPid[Int32(pid)] {
+            return Resolved(name: app.localizedName ?? fallbackName, icon: app.icon, symbol: nil)
+        }
+        // 2. 向上追溯父进程链，找归属 .app（helper / 内嵌 bundle 继承主程序图标）
+        var cursor = pid
+        for _ in 0..<16 {
+            if let app = appByPid[Int32(cursor)] {
+                return Resolved(name: app.localizedName ?? fallbackName, icon: app.icon, symbol: nil)
+            }
+            if let p = info[cursor], let bundle = bundleAppPath(in: p.args) {
+                let img = NSWorkspace.shared.icon(forFile: bundle)
+                return Resolved(name: bundleDisplayName(bundle) ?? fallbackName, icon: img, symbol: nil)
+            }
+            guard let p = info[cursor], p.ppid != cursor, p.ppid > 1 else { break }
+            cursor = p.ppid
+        }
+        // 3. 系统守护进程（launchd 领养或位于系统目录）：通用齿轮符号
+        if let p = info[pid], isSystemDaemon(ppid: p.ppid, execPath: p.execPath) {
+            return Resolved(name: fallbackName, icon: nil, symbol: "gearshape")
+        }
+        // 4. 其余未知进程：问号兜底
+        return Resolved(name: fallbackName, icon: nil, symbol: "questionmark")
+    }
+
+    /// 从完整命令行中截取最近的 `.app` bundle 根路径（路径可能含空格，不能按空格切分）
+    private static func bundleAppPath(in args: String) -> String? {
+        guard let range = args.range(of: ".app") else { return nil }
+        return String(args[..<range.upperBound])
+    }
+
+    private static func bundleDisplayName(_ bundle: String) -> String? {
+        guard let b = Bundle(path: bundle) else { return nil }
+        if let name = b.localizedInfoDictionary?["CFBundleDisplayName"] as? String { return name }
+        if let name = b.infoDictionary?["CFBundleDisplayName"] as? String { return name }
+        return bundle.components(separatedBy: "/").last?.replacingOccurrences(of: ".app", with: "")
+    }
+
+    private static func isSystemDaemon(ppid: Int, execPath: String) -> Bool {
+        if ppid == 1 { return true }
+        let systemPrefixes = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/usr/bin/", "/Library/Apple/"]
+        return systemPrefixes.contains { execPath.hasPrefix($0) }
     }
 }
 
@@ -1478,6 +1539,26 @@ enum NetPortProbe {
         guard let colon = hp.lastIndex(of: ":") else { return nil }
         let portText = hp[hp.index(after: colon)...]
         return Int(portText)
+    }
+
+    /// PID 进程信息：父进程 PID、可执行路径、完整命令行
+    struct PortProcessInfo {
+        let ppid: Int
+        let execPath: String
+        let args: String
+    }
+
+    static func processInfo() -> [Int: PortProcessInfo] {
+        let text = run("/bin/ps", ["-axo", "pid=,ppid=,command="])
+        var map: [Int: PortProcessInfo] = [:]
+        for line in text.split(separator: "\n") {
+            let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard tokens.count >= 3, let pid = Int(tokens[0]), let ppid = Int(tokens[1]) else { continue }
+            let cmd = tokens[2...].joined(separator: " ")
+            let execPath = cmd.components(separatedBy: " ").first ?? cmd
+            map[pid] = PortProcessInfo(ppid: ppid, execPath: execPath, args: cmd)
+        }
+        return map
     }
 
     private static func pidProcessNames() -> [Int: String] {
@@ -2079,7 +2160,7 @@ struct PortSidePanelView: View {
             } else {
                 ForEach(rows) { row in
                     HStack(spacing: 9) {
-                        appIcon(row.icon)
+                        appIcon(row.icon, symbol: row.symbol)
                         Text(row.name)
                             .font(.system(size: 12.5, design: .rounded))
                             .lineLimit(1)
@@ -2098,7 +2179,7 @@ struct PortSidePanelView: View {
     }
 
     @ViewBuilder
-    private func appIcon(_ icon: NSImage?) -> some View {
+    private func appIcon(_ icon: NSImage?, symbol: String?) -> some View {
         if let icon {
             Image(nsImage: icon)
                 .resizable()
@@ -2109,7 +2190,7 @@ struct PortSidePanelView: View {
                 .fill(Color.secondary.opacity(0.22))
                 .frame(width: 22, height: 22)
                 .overlay(
-                    Image(systemName: "questionmark")
+                    Image(systemName: symbol ?? "questionmark")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                 )
