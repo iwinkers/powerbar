@@ -1910,23 +1910,25 @@ struct MenuPanelView: View {
                 Button("自定义…") { onPickCustom() }
             } label: { rowLabel("主题色") }
             Button {
-                portsExpanded.toggle()
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    portsExpanded.toggle()
+                }
                 model.refreshNetPortsIfNeeded(force: true)
-                // 展开/收起后异步再校准一次面板高度，避免首次布局未刷新
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { onResize() }
             } label: {
                 HStack {
                     Text("端口占用")
                     Spacer()
-                    Image(systemName: portsExpanded ? "chevron.up" : "chevron.down")
+                    Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(portsExpanded ? 180 : 0))
                 }
                 .frame(minWidth: 150)
             }
 
             if portsExpanded {
                 portsInlineSection
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
             Divider()
 
@@ -1961,7 +1963,11 @@ struct MenuPanelView: View {
         .frame(width: 320)
         .font(.system(size: 12.5))
         .background(LiquidGlassBackground(strength: model.glassStrength))
-        .onChange(of: portsExpanded) { _, _ in onResize() }
+        .animation(.easeInOut(duration: 0.18), value: portsExpanded)
+        .onChange(of: portsExpanded) { _, _ in
+            // 单次延后校准：等 SwiftUI 完成新布局后再按 fittingSize 调整面板高度，避免同步取到旧高度造成两段跳变
+            DispatchQueue.main.async { onResize() }
+        }
     }
 
     /// 面板内联展开的端口占用列表：与原独立面板一致（头部汇总 + 图标 + 进程名 + 端口/PID 摘要）
