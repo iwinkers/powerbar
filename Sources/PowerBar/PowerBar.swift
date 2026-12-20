@@ -1811,11 +1811,6 @@ struct DetailView: View {
                     DiskRow(disk: disk)
                 }
             }
-
-            Text("右键图标：端口占用 · 显示精度 · 量柱顺序 · 主题色 · 开机自启动 · 检查更新 · 自动更新 · 退出")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(15)
         .frame(width: 360)
