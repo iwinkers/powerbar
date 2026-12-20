@@ -1,8 +1,8 @@
 {
-  "version": "1.40.58",
-  "build": 125,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885061347696727.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.58/PowerBar-1.40.58.dmg",
-  "notes": "小组件圆环内设备图标由 17pt 放大到 20pt。",
+  "version": "1.40.60",
+  "build": 127,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885063260777479.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.60/PowerBar-1.40.60.dmg",
+  "notes": "新增经 pmset 读取已连接蓝牙键盘、鼠标等外设的剩余电量。",
   "releasedAt": "2026-12-20"
 }
