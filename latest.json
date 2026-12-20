@@ -1,8 +1,8 @@
 {
-  "version": "1.40.62",
-  "build": 129,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885099310231593.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.62/PowerBar-1.40.62.dmg",
-  "notes": "端口占用面板：同应用分组可折叠，端口号右对齐，去掉顶部汇总行，侧面板不再压住菜单面板。",
+  "version": "1.40.63",
+  "build": 130,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885103794417795.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.63/PowerBar-1.40.63.dmg",
+  "notes": "小组件：点按立即刷新电量；电量圆环缩小，设备图标放大。",
   "releasedAt": "2026-12-20"
 }
