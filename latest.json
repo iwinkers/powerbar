@@ -1,8 +1,8 @@
 {
-  "version": "1.40.54",
-  "build": 121,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885059401941130.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.54/PowerBar-1.40.54.dmg",
-  "notes": "小组件圆环对齐参考：底环底部留缺口放百分比，百分比移入环内底部，环线宽与图标位置按截图校正。",
+  "version": "1.40.53",
+  "build": 120,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885058093395972.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.53/PowerBar-1.40.53.dmg",
+  "notes": "端口占用改为右侧二级弹出面板：点击「端口占用」在该行右侧展开列表，保留 App 图标、端口、中文名与 PID。",
   "releasedAt": "2026-12-20"
 }

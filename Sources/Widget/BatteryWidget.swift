@@ -75,7 +75,7 @@ struct BatteryRing: View {
 
     private var ringSize: CGFloat { family == .systemSmall ? 50 : 56 }
     private var ringWidth: CGFloat { 5 }
-    private var numberSize: CGFloat { family == .systemSmall ? 10 : 12 }
+    private var numberSize: CGFloat { 12 }
 
     private var levelColor: Color {
         guard let level else { return .secondary }
@@ -85,51 +85,47 @@ struct BatteryRing: View {
     }
 
     var body: some View {
-        ZStack {
-            // 灰色底环，底部留出缺口放百分比
-            Circle()
-                .trim(from: 0.58, to: 1.0)
-                .stroke(.secondary.opacity(0.35), style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Circle()
-                .trim(from: 0.0, to: 0.42)
-                .stroke(.secondary.opacity(0.35), style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            if let level {
+        VStack(spacing: family == .systemSmall ? 5 : 4) {
+            ZStack {
+                // 完整灰色底环
                 Circle()
-                    .trim(from: 0, to: CGFloat(level) / 100)
-                    .stroke(levelColor, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    // 水平镜像，电量弧沿左侧向下（与参考组件一致）
-                    .scaleEffect(x: -1, y: 1)
+                    .stroke(.secondary.opacity(0.35), lineWidth: ringWidth)
+                if let level {
+                    Circle()
+                        .trim(from: 0, to: CGFloat(level) / 100)
+                        .stroke(levelColor, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        // 水平镜像，电量弧沿左侧向下（与参考组件一致）
+                        .scaleEffect(x: -1, y: 1)
+                }
+                if let device, let level {
+                    Image(systemName: device.kind.symbol)
+                        .font(.system(size: 17))
+                        .foregroundStyle(.primary)
+                    if device.isCharging {
+                        // 浅色：黑色实心闪电 + 白色描边（对照系统电量小组件）；深色：反转为白色实心 + 黑色描边
+                        let outline: Color = scheme == .dark ? .black : .white
+                        let fill: Color = scheme == .dark ? .white : .black
+                        ZStack {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(outline)
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(fill)
+                        }
+                        .offset(y: -(ringSize / 2 - 2))
+                    }
+                }
             }
-            if let device, let level {
-                Image(systemName: device.kind.symbol)
-                    .font(.system(size: 16))
-                    .foregroundStyle(.primary)
-                    .offset(y: -4)
+            .frame(width: ringSize, height: ringSize)
+            if let level {
                 Text(levelText)
                     .font(.system(size: numberSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
-                    .offset(y: ringSize / 4)
-                if device.isCharging {
-                    // 浅色：黑色实心闪电 + 白色描边（对照系统电量小组件）；深色：反转为白色实心 + 黑色描边
-                    let outline: Color = scheme == .dark ? .black : .white
-                    let fill: Color = scheme == .dark ? .white : .black
-                    ZStack {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(outline)
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(fill)
-                    }
-                    .offset(y: -(ringSize / 2 - 2))
-                }
             }
         }
-        .frame(width: ringSize, height: ringSize)
     }
 }
 
