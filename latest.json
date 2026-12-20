@@ -1,8 +1,8 @@
 {
-  "version": "1.40.43",
-  "build": 110,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885050992903227.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.43/PowerBar-1.40.43.dmg",
-  "notes": "平滑右键「端口占用」内联展开/收起动画：展开收起走 0.18s 缓入缓出，列表淡入并从顶部滑入，箭头平滑翻转；面板高度在新布局完成后单次延后校准，消除两段跳变。",
+  "version": "1.40.44",
+  "build": 111,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885051390751784.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.44/PowerBar-1.40.44.dmg",
+  "notes": "收紧菜单栏功率显示：数字在预留槽位内右对齐，W 边缘固定，个位数时右侧不再留多余空隙，空隙保留在图标与数字之间。",
   "releasedAt": "2026-12-20"
 }
