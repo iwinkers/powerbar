@@ -61,7 +61,7 @@ struct BatteryWidgetView: View {
 
     var body: some View {
         let slots = (0..<slotCount).map { devices.indices.contains($0) ? devices[$0] : nil }
-        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 12) {
+        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 14) {
             ForEach(slots.indices, id: \.self) { i in
                 BatteryRing(device: slots[i])
             }
@@ -89,7 +89,7 @@ struct BatteryRing: View {
         return "\(level)%"
     }
 
-    private var ringSize: CGFloat { family == .systemSmall ? 50 : 52 }
+    private var ringSize: CGFloat { family == .systemSmall ? 50 : 50 }
     private var ringWidth: CGFloat { 5 }
     private var numberSize: CGFloat { 12 }
 
@@ -101,7 +101,7 @@ struct BatteryRing: View {
     }
 
     var body: some View {
-        VStack(spacing: family == .systemSmall ? 5 : 4) {
+        VStack(spacing: family == .systemSmall ? 5 : 3) {
             ZStack {
                 // 完整灰色底环
                 Circle()
