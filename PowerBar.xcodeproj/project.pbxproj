@@ -13,6 +13,7 @@
 		1D4EF60FEB691CE3938E9AE4 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = D27D2CBF41CD31A5FE87E022 /* main.swift */; };
 		2ECECFA47D702C9C6C12E6A4 /* zh_CN.lproj in Resources */ = {isa = PBXBuildFile; fileRef = 8D8E091C538BD562C6B0C8CB /* zh_CN.lproj */; };
 		3EA36D68674FC911AC025B34 /* PowerBarWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FDD5544E7FDA5AE39CA87738 /* PowerBarWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		618C49DE780ECC083B40348F /* AccpsCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12450E65CAC19E7CEAC9B0BA /* AccpsCollector.swift */; };
 		71E93C3DB3C3D882548F1410 /* IDeviceCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35974C8C084E8940E62D379 /* IDeviceCollector.swift */; };
 		994DB43E0EFF0EE1C919A305 /* BatteryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712E63B950011E0B1D3E7B9E /* BatteryModel.swift */; };
 		B9BE447CFD5D80F0F5E48E47 /* MediaProbe.c in Sources */ = {isa = PBXBuildFile; fileRef = 80DB24CA9D514F0AF885DBE6 /* MediaProbe.c */; };
@@ -48,6 +49,7 @@
 /* Begin PBXFileReference section */
 		0AB5EED472EF51AD490FCBA4 /* MediaProbe.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaProbe.h; sourceTree = "<group>"; };
 		1108F3C849F6E04C3C66E575 /* PowerBar-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "PowerBar-Bridging-Header.h"; sourceTree = "<group>"; };
+		12450E65CAC19E7CEAC9B0BA /* AccpsCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccpsCollector.swift; sourceTree = "<group>"; };
 		2FACC2FAFB5DECDCF51F7430 /* PowerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerBar.swift; sourceTree = "<group>"; };
 		320284A0D6756F79C10D46E8 /* PowerBar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PowerBar.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		508DB90E32E73B6C0F213A2B /* BatteryWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryWidget.swift; sourceTree = "<group>"; };
@@ -66,6 +68,7 @@
 		42433582D2F59447274D6DF1 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				12450E65CAC19E7CEAC9B0BA /* AccpsCollector.swift */,
 				6F4F75D9FEDF4CAE6472B22E /* BatteryCollector.swift */,
 				E35974C8C084E8940E62D379 /* IDeviceCollector.swift */,
 			);
@@ -245,6 +248,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				618C49DE780ECC083B40348F /* AccpsCollector.swift in Sources */,
 				F171D8A0A450EEB83FF842F1 /* BatteryCollector.swift in Sources */,
 				994DB43E0EFF0EE1C919A305 /* BatteryModel.swift in Sources */,
 				71E93C3DB3C3D882548F1410 /* IDeviceCollector.swift in Sources */,

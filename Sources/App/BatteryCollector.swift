@@ -8,21 +8,21 @@ enum BatteryCollector {
     /// 采集当前全部可读设备电量
     static func collect() -> [BatteryDevice] {
         let hid = readHIDAccessories()
-        let ble = BleBatteryCollector.collect()
+        let accps = AccpsCollector.collect()
 
-        // 同名合并：BLE 经 GATT 读到电量后，覆盖 HID 注册表里读不到电量的空壳；
+        // 同名合并：pmset 通道读到电量后，覆盖 HID 注册表里读不到电量的空壳；
         // 标识沿用 HID 条目，保证快照连续性。
         var byName: [String: BatteryDevice] = [:]
         for device in hid { byName[normalizeName(device.name)] = device }
-        for bleDevice in ble {
-            let key = normalizeName(bleDevice.name)
+        for accpsDevice in accps {
+            let key = normalizeName(accpsDevice.name)
             if let existing = byName[key] {
                 var merged = existing
-                if let level = bleDevice.level { merged.level = level }
-                merged.transport = bleDevice.transport
+                if let level = accpsDevice.level { merged.level = level }
+                merged.isCharging = accpsDevice.isCharging
                 byName[key] = merged
             } else {
-                byName[key] = bleDevice
+                byName[key] = accpsDevice
             }
         }
 
