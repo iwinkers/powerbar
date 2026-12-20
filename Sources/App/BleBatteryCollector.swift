@@ -78,7 +78,7 @@ private final class BleCentral: NSObject, CBCentralManagerDelegate, CBPeripheral
             complete(peripheral.identifier); return
         }
         for service in services where service.uuid == batteryService {
-            service.discoverCharacteristics([batteryLevelChar], for: service)
+            peripheral.discoverCharacteristics([batteryLevelChar], for: service)
         }
     }
 
