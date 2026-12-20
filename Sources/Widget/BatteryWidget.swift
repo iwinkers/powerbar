@@ -61,13 +61,13 @@ struct BatteryWidgetView: View {
 
     var body: some View {
         let slots = (0..<slotCount).map { devices.indices.contains($0) ? devices[$0] : nil }
-        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 6) {
+        LazyVGrid(columns: columns, spacing: family == .systemSmall ? 10 : 12) {
             ForEach(slots.indices, id: \.self) { i in
                 BatteryRing(device: slots[i])
             }
         }
         .padding(.horizontal, family == .systemSmall ? 8 : 3)
-        .padding(.vertical, family == .systemSmall ? 8 : 7)
+        .padding(.vertical, family == .systemSmall ? 8 : 10)
         .widgetURL(URL(string: "powerbar://refresh"))
         .containerBackground(for: .widget) {
             // 对齐系统电池小组件：半透明磨砂玻璃，透出桌面壁纸
@@ -89,7 +89,7 @@ struct BatteryRing: View {
         return "\(level)%"
     }
 
-    private var ringSize: CGFloat { family == .systemSmall ? 50 : 56 }
+    private var ringSize: CGFloat { family == .systemSmall ? 50 : 52 }
     private var ringWidth: CGFloat { 5 }
     private var numberSize: CGFloat { 12 }
 
