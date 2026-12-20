@@ -541,15 +541,18 @@ final class PowerModel: ObservableObject {
 
     func refreshNetPortsIfNeeded(force: Bool = false) {
         if !force, let t = netPortScanAt, Date().timeIntervalSince(t) < 300 { return }
-        guard !netPortCollecting else { return }
+        // 普通调用若正在采集中则跳过；force 可打断上一次未完成的扫描，避免首次扫描卡死导致后续永远不刷新
+        if !force, netPortCollecting { return }
         netPortScanAt = Date()
         netPortCollecting = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let items = NetPortProbe.scan()
-            let groups = NetAppGroup.build(from: items)
             DispatchQueue.main.async {
-                self?.netGroups = groups
-                self?.netPortCollecting = false
+                guard let self else { return }
+                // NSWorkspace 运行应用列表在主线程取用，避免后台队列返回空导致名称/图标缺失
+                let groups = NetAppGroup.build(from: items)
+                self.netGroups = groups
+                self.netPortCollecting = false
             }
         }
     }
@@ -1468,12 +1471,24 @@ enum NetPortProbe {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        process.standardOutput = outPipe
+        process.standardError = errPipe
+        // stderr 独立并发读取，避免错误输出塞满管道缓冲区导致 waitUntilExit 死锁
+        DispatchQueue.global(qos: .utility).async {
+            _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+        }
         do { try process.run() } catch { return "" }
+        // 5 秒超时兜底，超时强制终止，避免子进程挂住把采集标志永久卡住
+        let deadline = DispatchTime.now() + 5
+        while process.isRunning {
+            if DispatchTime.now() > deadline { process.terminate(); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
         process.waitUntilExit()
-        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+        return String(data: data, encoding: .utf8) ?? ""
     }
 }
 
