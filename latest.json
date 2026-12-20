@@ -1,8 +1,8 @@
 {
-  "version": "1.40.75",
-  "build": 142,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885111641846803.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.75/PowerBar-1.40.75.dmg",
-  "notes": "小组件鼠标图标改用系统妙控鼠标符号；背景启用半透明磨砂玻璃材质，对齐系统电池小组件观感。",
+  "version": "1.40.76",
+  "build": 143,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885111980014651.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.76/PowerBar-1.40.76.dmg",
+  "notes": "中号小组件两行设备纵向松绑：圆环略缩、行间距与上下内边距加大，缓解上下局促；保留妙控鼠标图标与磨砂玻璃背景。",
   "releasedAt": "2026-12-21"
 }
