@@ -1,8 +1,8 @@
 {
-  "version": "1.40.68",
-  "build": 135,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885107251382300.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.68/PowerBar-1.40.68.dmg",
-  "notes": "右键菜单「刷新小组件」按钮移至「小组件设备」菜单下一行。",
+  "version": "1.40.69",
+  "build": 136,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885108068969511.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.69/PowerBar-1.40.69.dmg",
+  "notes": "排序方案增加电脑类目并置于首位（电脑›平板›手机›手表›外设），图标沿用系统原生 SF 线描。",
   "releasedAt": "2026-12-20"
 }
