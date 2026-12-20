@@ -749,8 +749,8 @@ final class PowerModel: ObservableObject {
         RunLoop.main.add(batteryTimer!, forMode: .common)
     }
 
-    /// 采集设备电量并与旧快照合并：Apple 设备/本机本次未采到时，宽限期内保留上次电量，
-    /// 超时才置离线（--）；HID 键鼠/耳机断开即移除，避免堆积。结果写入快照供桌面小组件读取。
+    /// 采集设备电量并与旧快照合并：Apple 设备/本机/键鼠触控板耳机本次未采到时，宽限期内保留上次电量，
+    /// 超时才置离线（--）；条目保留图标，不再断开即移除。结果写入快照供桌面小组件读取。
     func refreshDevices() {
         guard !batteryCollecting else { return }
         batteryCollecting = true
@@ -759,12 +759,14 @@ final class PowerModel: ObservableObject {
             let fresh = BatteryCollector.collect()
             var byID = Dictionary(uniqueKeysWithValues: fresh.map { ($0.id, $0) })
             var merged: [BatteryDevice] = fresh
-            // 离线宽限：Wi-Fi 配对的 iOS 设备在 usbmuxd 里时有时无，
-            // 20 分钟内沿用最近一次读到的电量，避免一离线就清空成 --。
+            // 离线宽限：Wi-Fi 配对的 iOS 设备在 usbmuxd 里时有时无；
+            // 蓝牙键鼠/触控板/耳机断开后也保留图标与上次电量，20 分钟内沿用最近一次读到的电量，
+            // 超时才置离线（--），避免一离线就清空成空壳。
             let offlineGrace: TimeInterval = 1200
+            let retainable: Set<BatteryDevice.Kind> = [.phone, .pad, .watch, .mac, .keyboard, .mouse, .trackpad, .headset]
             for prev in previous {
                 guard byID[prev.id] == nil else { continue }
-                if [.phone, .pad, .watch, .mac].contains(prev.kind) {
+                if retainable.contains(prev.kind) {
                     var offline = prev
                     offline.isCharging = false
                     let stale = Date().timeIntervalSince(prev.updatedAt)

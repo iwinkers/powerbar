@@ -1,8 +1,8 @@
 {
-  "version": "1.40.78",
-  "build": 145,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885113186693224.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.78/PowerBar-1.40.78.dmg",
-  "notes": "端口占用面板按应用聚合：同一应用多个端口号从左往右流式排列、每行右对齐，一行放不下自动换行。",
+  "version": "1.40.79",
+  "build": 146,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885114111247507.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.79/PowerBar-1.40.79.dmg",
+  "notes": "键盘/鼠标/触控板/耳机断开后保留图标与上次电量，20 分钟宽限内沿用最近一次读到的电量，超时显示 --。",
   "releasedAt": "2026-12-21"
 }

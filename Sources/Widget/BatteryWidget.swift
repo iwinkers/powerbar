@@ -114,11 +114,11 @@ struct BatteryRing: View {
                         // 水平镜像，电量弧沿左侧向下（与参考组件一致）
                         .scaleEffect(x: -1, y: 1)
                 }
-                if let device, let level {
+                if let device {
                     Image(systemName: device.kind.symbol)
                         .font(.system(size: 20))
                         .foregroundStyle(.primary)
-                    if device.isCharging {
+                    if device.isCharging, level != nil {
                         // 浅色：黑色实心闪电 + 白色描边（对照系统电量小组件）；深色：反转为白色实心 + 黑色描边
                         let outline: Color = scheme == .dark ? .black : .white
                         let fill: Color = scheme == .dark ? .white : .black
@@ -136,12 +136,10 @@ struct BatteryRing: View {
                 }
             }
             .frame(width: ringSize, height: ringSize)
-            if let level {
-                Text(levelText)
-                    .font(.system(size: numberSize, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-            }
+            Text(levelText)
+                .font(.system(size: numberSize, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
         }
     }
 }
