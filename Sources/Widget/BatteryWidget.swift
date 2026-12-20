@@ -27,9 +27,12 @@ struct Provider: TimelineProvider {
 struct BatteryWidgetView: View {
     let entry: BatteryEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
 
     private var devices: [BatteryDevice] {
-        entry.snapshot?.devices ?? []
+        let d = entry.snapshot?.devices ?? []
+        // 有电量的设备排在前面，读不到电量的沉到末尾（与参考卡片布局一致）
+        return d.sorted { ($0.level != nil) && ($1.level == nil) }
     }
 
     private var slotCount: Int {
@@ -52,7 +55,7 @@ struct BatteryWidgetView: View {
         .padding(.horizontal, family == .systemSmall ? 8 : 3)
         .padding(.vertical, family == .systemSmall ? 8 : 7)
         .containerBackground(for: .widget) {
-            Color(.windowBackgroundColor)
+            scheme == .dark ? Color(.windowBackgroundColor) : Color(red: 244/255, green: 244/255, blue: 244/255)
         }
     }
 }
@@ -78,7 +81,7 @@ struct BatteryRing: View {
         guard let level else { return .secondary }
         if level < 10 { return .red }
         if level < 20 { return .yellow }
-        return .green
+        return Color(red: 7/255, green: 208/255, blue: 57/255)
     }
 
     var body: some View {
@@ -86,7 +89,7 @@ struct BatteryRing: View {
             ZStack {
                 // 完整灰色底环
                 Circle()
-                    .stroke(.secondary.opacity(0.22), lineWidth: ringWidth)
+                    .stroke(.secondary.opacity(0.35), lineWidth: ringWidth)
                 if let level {
                     Circle()
                         .trim(from: 0, to: CGFloat(level) / 100)
@@ -95,7 +98,7 @@ struct BatteryRing: View {
                         // 水平镜像，电量弧沿左侧向下（与参考组件一致）
                         .scaleEffect(x: -1, y: 1)
                 }
-                if let device {
+                if let device, let level {
                     Image(systemName: device.kind.symbol)
                         .font(.system(size: 17))
                         .foregroundStyle(.primary)
@@ -116,7 +119,7 @@ struct BatteryRing: View {
                 }
             }
             .frame(width: ringSize, height: ringSize)
-            if device != nil {
+            if let level {
                 Text(levelText)
                     .font(.system(size: numberSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
