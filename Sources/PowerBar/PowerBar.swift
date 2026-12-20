@@ -1489,26 +1489,29 @@ struct NetPortRow: Identifiable {
     private static func resolve(item: NetPortItem,
                                appByPid: [Int32: NSRunningApplication],
                                proc: [Int: NetPortProbe.ProcInfo]) -> AppResolved {
-        // 0. 自家 Python 电量服务：优先识别，避免被 Python 框架所在的 Xcode.app 抢走图标
-        if item.args.contains("remote_battery_server.py") {
+        // 0. 自家 Python 电量服务：优先识别，避免被 Python 框架所在的 Xcode.app 抢走图标，统一用小电表自身图标
+        if item.args.contains("remote_battery_server.py")
+            || (item.args.contains("/PowerBar/") && item.args.hasSuffix(".py")) {
             let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String
                 ?? Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "小电表"
             return AppResolved(name: name, icon: NSApplication.shared.applicationIconImage, symbol: nil)
         }
         // 1. 直接命中 GUI 应用
-        if let app = appByPid[Int32(item.pid)] {
+        if let app = appByPid[Int32(item.pid)], !isSystemAppPath(app.bundleURL?.path ?? "") {
             return AppResolved(name: app.localizedName ?? item.process,
                                icon: appIcon(fallback: app), symbol: nil)
         }
-        // 2. 向上追溯父进程链，找归属 .app（helper / 内嵌 bundle / .appex 插件继承主程序图标）
+        // 2. 辅助进程：逐级向上追溯父进程链，找到归属的用户 .app 后继承其主程序图标（helper / 内嵌 bundle / .appex 插件均归到最外层主 App）
         var cursor = item.pid
         for _ in 0..<16 {
-            if let app = appByPid[Int32(cursor)] {
+            if let app = appByPid[Int32(cursor)], !isSystemAppPath(app.bundleURL?.path ?? "") {
                 return AppResolved(name: app.localizedName ?? item.process,
                                    icon: appIcon(fallback: app), symbol: nil)
             }
             let info = proc[cursor]
-            if let text = info?.args ?? info?.execPath, let bundle = bundleRoot(in: text) {
+            if let text = info?.args ?? info?.execPath,
+               let bundle = outermostAppBundle(in: text),
+               !isSystemAppPath(bundle) {
                 let img = NSWorkspace.shared.icon(forFile: bundle)
                 return AppResolved(name: bundleDisplayName(bundle) ?? item.process,
                                    icon: img, symbol: nil)
@@ -1518,7 +1521,7 @@ struct NetPortRow: Identifiable {
         }
         // 2b. 沙箱化网络扩展/后台进程：ps 暴露不出可执行路径，仅留下 bundle id（如 io.tailscale.ipn），按 id 反查归属 App
         if let bid = bundleIdCandidate(args: item.args, process: item.process),
-           let matched = appForBundleId(bid) {
+           let matched = appForBundleId(bid), !isSystemAppPath(matched.url.path) {
             let img = NSWorkspace.shared.icon(forFile: matched.url.path)
             return AppResolved(name: matched.name, icon: img, symbol: nil)
         }
@@ -1537,13 +1540,13 @@ struct NetPortRow: Identifiable {
         return NSWorkspace.shared.icon(forFile: url.path)
     }
 
-    /// 从路径/命令行中提取归属 .app bundle 根路径；路径含空格不误切，.appex 插件向上回溯到外层 .app
-    private static func bundleRoot(in text: String) -> String? {
+    /// 从路径/命令行中提取归属的最外层主程序 .app bundle 路径；路径含空格不误切，.appex 插件向上回溯到外层 .app；嵌套 helper .app 一律归到最外层主 App
+    private static func outermostAppBundle(in text: String) -> String? {
         guard let slash = text.firstIndex(of: "/") else { return nil }
         let path = String(text[slash...])
         let segments = path.split(separator: "/", omittingEmptySubsequences: true)
         var appIndex: Int?
-        for i in segments.indices where segments[i].hasSuffix(".app") { appIndex = i }
+        for i in segments.indices where segments[i].hasSuffix(".app") { appIndex = i; break }
         if appIndex == nil {
             for i in segments.indices where segments[i].hasSuffix(".appex") {
                 for j in stride(from: i - 1, through: 0, by: -1) {
@@ -1554,6 +1557,13 @@ struct NetPortRow: Identifiable {
         }
         guard let ai = appIndex else { return nil }
         return "/" + segments[0...ai].joined(separator: "/")
+    }
+
+    /// 系统自带 App / 框架内程序：不作为辅助进程的归属主程序，图标走系统守护齿轮或兜底
+    private static func isSystemAppPath(_ path: String) -> Bool {
+        guard !path.isEmpty else { return false }
+        let systemPrefixes = ["/System/", "/usr/", "/Library/Apple/", "/System/Library/CoreServices/"]
+        return systemPrefixes.contains { path.hasPrefix($0) }
     }
 
     /// 从 args/comm 中提取纯 bundle id 候选（无路径、点分标识符，去掉外层括号）
