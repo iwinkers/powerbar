@@ -2865,7 +2865,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 func drawNumber(_ text: String, slot: CGFloat) {
                     let string = text as NSString
                     let size = string.size(withAttributes: powerAttrs)
-                    string.draw(at: NSPoint(x: x, y: (height - size.height) / 2),
+                    // 槽位内右对齐：W 边缘固定，个位数时空隙留在图标与数字之间，右侧不再留白
+                    string.draw(at: NSPoint(x: x + slot - size.width, y: (height - size.height) / 2),
                                 withAttributes: powerAttrs)
                     x += slot
                 }
