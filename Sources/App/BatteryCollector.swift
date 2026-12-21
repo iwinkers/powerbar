@@ -105,7 +105,10 @@ enum BatteryCollector {
             IOObjectRelease(entry)
             let current = dict["CurrentCapacity"] as? Int
             let max = dict["MaxCapacity"] as? Int
+            // 充电态兼容 IsCharging 与 ExternalConnected：涓流/满电阶段 IsCharging 可能为 No，
+            // 只要外接电源已连接即按充电态显示，避免漏显闪电。
             let charging = (dict["IsCharging"] as? Bool) ?? false
+                || (dict["ExternalConnected"] as? Bool) ?? false
             let level: Int? = {
                 guard let current, let max, max > 0 else { return current }
                 return Int((Double(current) / Double(max) * 100).rounded())

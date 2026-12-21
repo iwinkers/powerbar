@@ -85,7 +85,7 @@ enum IDeviceCollector {
         let battery = run(path: "\(binDir)/ideviceinfo",
                           arguments: ["-n", "-u", udid, "-q", "com.apple.mobile.battery"]) ?? ""
         let level = Int(value(of: "BatteryCurrentCapacity", in: battery) ?? "")
-        let charging = value(of: "BatteryIsCharging", in: battery) == "true"
+        let charging = chargingState(battery: battery)
 
         let kind: BatteryDevice.Kind
         switch deviceClass {
@@ -115,7 +115,7 @@ enum IDeviceCollector {
 
         let name = value(of: "DeviceName", in: connectOut)
         let level = Int(value(of: "BatteryCurrentCapacity", in: connectOut) ?? "")
-        let charging = value(of: "BatteryIsCharging", in: connectOut) == "true"
+        let charging = chargingState(battery: connectOut)
         guard let name, !name.isEmpty else { return [] }
 
         return [BatteryDevice(
@@ -135,6 +135,14 @@ enum IDeviceCollector {
             .first(where: { $0.hasPrefix("\(key):") })
         return line?.components(separatedBy: ": ").dropFirst().joined(separator: ": ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 充电判定：`BatteryIsCharging` / `IsCharging` / `ExternalConnected` 任一为 true 即视为充电中。
+    /// 说明：iOS 在涓流补电或优化充电阶段，`BatteryIsCharging` 可能为 false，只要线已连接（ExternalConnected）
+    /// 系统状态栏仍显示充电闪电，因此把线连接也纳入充电态，避免小组件漏显充电状态。
+    private static func chargingState(battery: String) -> Bool {
+        let keys = ["BatteryIsCharging", "IsCharging", "ExternalConnected"]
+        return keys.contains { value(of: $0, in: battery) == "true" }
     }
 
     private static func run(path: String, arguments: [String], timeout: Int = 8) -> String? {

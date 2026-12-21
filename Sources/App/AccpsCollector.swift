@@ -36,14 +36,7 @@ enum AccpsCollector {
             let transport = dict["Transport Type"] as? String ?? "Bluetooth"
             let accessoryId = dict["Accessory Identifier"] as? String ?? name
 
-            let charging: Bool
-            if let chargingFlag = dict["Is Charging"] as? Bool {
-                charging = chargingFlag
-            } else if let state = dict["Power Source State"] as? String {
-                charging = state == "AC Power"
-            } else {
-                charging = false
-            }
+            let charging: Bool = Self.charging(dict: dict)
 
             result.append(BatteryDevice(
                 id: "accps-\(accessoryId)",
@@ -59,6 +52,20 @@ enum AccpsCollector {
             _ = productId
         }
         return result
+    }
+
+    /// 充电判定：兼容布尔 / 数值型充电标志与电源状态字符串，避免某一通道字段缺省时漏显充电态。
+    private static func charging(dict: [String: Any]) -> Bool {
+        for key in ["Is Charging", "Charging", "External Connected", "ExternalConnected"] {
+            if let flag = dict[key] as? Bool { return flag }
+            if let num = dict[key] as? Int, num != 0 { return true }
+            if let num = dict[key] as? Double, num != 0 { return true }
+        }
+        if let state = dict["Power Source State"] as? String {
+            let s = state.lowercased()
+            return s == "ac power" || s == "charging" || s == "acpower"
+        }
+        return false
     }
 
     private static func kind(category: String, name: String) -> BatteryDevice.Kind {

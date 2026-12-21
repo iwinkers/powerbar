@@ -1,8 +1,8 @@
 {
-  "version": "1.40.94",
-  "build": 161,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885193332584472.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.94/PowerBar-1.40.94.dmg",
-  "notes": "新增电量低于 10% 及时充电提醒：监控设备未充电且电量低于 10% 时推送横幅，按低电会话去重，电量回升或开始充电后下次低电可再次提醒；右键菜单可开关。",
+  "version": "1.40.95",
+  "build": 162,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885195039427716.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.95/PowerBar-1.40.95.dmg",
+  "notes": "修复设备实际在充电但小组件未显示充电闪电的问题：iOS/手表充电态综合 BatteryIsCharging、IsCharging、ExternalConnected 判定，兼容涓流补电线已连接的情形；蓝牙外设与内置电池充电判定同步加固，兼容布尔/数值型标志与电源状态。",
   "releasedAt": "2026-12-21"
 }
