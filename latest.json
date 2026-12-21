@@ -1,8 +1,8 @@
 {
-  "version": "1.40.93",
-  "build": 160,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885192406762596.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.93/PowerBar-1.40.93.dmg",
-  "notes": "新增充电到 90% 拔充电器提醒：所有监控设备充电中达到 90% 时推送横幅，按充电会话去重，拔充/离线后下次充电可再次提醒；右键菜单可开关。",
+  "version": "1.40.94",
+  "build": 161,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885193332584472.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.94/PowerBar-1.40.94.dmg",
+  "notes": "新增电量低于 10% 及时充电提醒：监控设备未充电且电量低于 10% 时推送横幅，按低电会话去重，电量回升或开始充电后下次低电可再次提醒；右键菜单可开关。",
   "releasedAt": "2026-12-21"
 }

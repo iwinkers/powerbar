@@ -606,6 +606,19 @@ final class PowerModel: ObservableObject {
         set { UserDefaults.standard.set(Array(newValue), forKey: "chargeNotifiedIDs") }
     }
 
+    /// 电量低于 10% 及时充电提醒开关，持久化到本机，默认开启
+    @Published var lowNotifyEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(lowNotifyEnabled, forKey: "lowNotifyEnabled")
+        }
+    }
+
+    /// 本次低电会话已提醒过的设备 id（电量回升/开始充电后清除，下次低电可再次提醒）
+    private var notifiedLowIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "lowNotifiedIDs") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "lowNotifiedIDs") }
+    }
+
     func format(_ value: Double) -> String {
         String(format: precision.numberFormat, value) + " W"
     }
@@ -656,6 +669,9 @@ final class PowerModel: ObservableObject {
         }
         if let storedNotify = UserDefaults.standard.object(forKey: "chargeNotifyEnabled") as? Bool {
             chargeNotifyEnabled = storedNotify
+        }
+        if let storedLow = UserDefaults.standard.object(forKey: "lowNotifyEnabled") as? Bool {
+            lowNotifyEnabled = storedLow
         }
         requestNotificationAuthorization()
         persistWidgetPrefs()
@@ -804,6 +820,9 @@ final class PowerModel: ObservableObject {
                 if self.chargeNotifyEnabled {
                     self.evaluateChargeNotifications(merged)
                 }
+                if self.lowNotifyEnabled {
+                    self.evaluateLowBatteryNotifications(merged)
+                }
                 // 快照更新后立即刷新桌面小组件时间线，避免等下一个 900 秒轮询周期
                 WidgetCenter.shared.reloadAllTimelines()
                 self.batteryCollecting = false
@@ -844,6 +863,37 @@ final class PowerModel: ObservableObject {
             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
             if let error = error { print("充电提醒推送失败：\(error)") }
+        }
+    }
+
+    /// 电量低于 10% 且未充电、本次低电会话尚未提醒过的设备，发一条充电提醒；电量回升或开始充电后清除已提醒标记
+    private func evaluateLowBatteryNotifications(_ devices: [BatteryDevice]) {
+        var notified = notifiedLowIDs
+        var changed = false
+        for d in devices {
+            // 已在充电或电量已回升到 10% 及以上，清除本次低电提醒标记
+            guard !d.isCharging, let level = d.level, level < 10 else {
+                if notified.remove(d.id) != nil { changed = true }
+                continue
+            }
+            if notified.contains(d.id) { continue }
+            postLowBatteryNotification(d, level: level)
+            notified.insert(d.id)
+            changed = true
+        }
+        if changed { notifiedLowIDs = notified }
+    }
+
+    private func postLowBatteryNotification(_ d: BatteryDevice, level: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = "电量不足 10%"
+        content.body = "「\(d.name)」电量 \(level)%，及时充电"
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "low10-\(d.id)-\(Int(Date().timeIntervalSince1970))",
+            content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error { print("低电提醒推送失败：\(error)") }
         }
     }
 
@@ -2153,10 +2203,12 @@ struct MenuPanelView: View {
     let loginOn: Bool
     let autoUpdateOn: Bool
     let chargeNotifyOn: Bool
+    let lowNotifyOn: Bool
     let barOrder: [BarGroup]
     let onToggleLogin: () -> Void
     let onToggleAutoUpdate: () -> Void
     let onToggleChargeNotify: () -> Void
+    let onToggleLowNotify: () -> Void
     let onSetPrecision: (DisplayPrecision) -> Void
     let onSetOrder: ([BarGroup]) -> Void
     let themeId: String
@@ -2280,6 +2332,7 @@ struct MenuPanelView: View {
             Button("检查更新") { onCheckUpdate() }
             Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
             Toggle("充电到 90% 提醒", isOn: Binding(get: { chargeNotifyOn }, set: { _ in onToggleChargeNotify() }))
+            Toggle("电量低于 10% 提醒", isOn: Binding(get: { lowNotifyOn }, set: { _ in onToggleLowNotify() }))
 
             Button(action: onAbout) {
                 HStack {
@@ -3548,10 +3601,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             loginOn: isLoginItemEnabled,
             autoUpdateOn: isAutoUpdateEnabled,
             chargeNotifyOn: model.chargeNotifyEnabled,
+            lowNotifyOn: model.lowNotifyEnabled,
             barOrder: barOrder,
             onToggleLogin: { [weak self] in self?.menuToggleLogin() },
             onToggleAutoUpdate: { [weak self] in self?.menuToggleAutoUpdate() },
             onToggleChargeNotify: { [weak self] in self?.model.chargeNotifyEnabled.toggle() },
+            onToggleLowNotify: { [weak self] in self?.model.lowNotifyEnabled.toggle() },
             onSetPrecision: { [weak self] p in
                 self?.model.precision = p
                 self?.updateStatusTitle()
