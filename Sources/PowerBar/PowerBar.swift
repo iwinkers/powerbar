@@ -1490,8 +1490,10 @@ struct NetPortRow: Identifiable {
                                appByPid: [Int32: NSRunningApplication],
                                proc: [Int: NetPortProbe.ProcInfo]) -> AppResolved {
         // 0. 自家 Python 电量服务：优先识别，避免被 Python 框架所在的 Xcode.app 抢走图标，统一用小电表自身图标
-        if item.args.contains("remote_battery_server.py")
-            || (item.args.contains("/PowerBar/") && item.args.hasSuffix(".py")) {
+        let selfScript = item.args.contains("remote_battery_server.py")
+            || item.execPath.contains("remote_battery_server.py")
+            || (item.args.contains("/PowerBar/") && item.args.hasSuffix(".py"))
+        if selfScript {
             let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String
                 ?? Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "小电表"
             return AppResolved(name: name, icon: NSApplication.shared.applicationIconImage, symbol: nil)
@@ -1616,7 +1618,7 @@ struct NetPortRow: Identifiable {
 
     private static func isSystemDaemon(ppid: Int, execPath: String) -> Bool {
         if ppid == 1 { return true }
-        let systemPrefixes = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/usr/bin/", "/Library/Apple/"]
+        let systemPrefixes = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/usr/bin/", "/Library/Apple/", "/System/Cryptexes/"]
         return systemPrefixes.contains { execPath.hasPrefix($0) }
     }
 }
@@ -1633,7 +1635,7 @@ enum NetPortProbe {
     /// 列出本机 TCP 监听端口及所属进程；无需 root，读不到的系统进程不显示
     static func scan() -> (items: [NetPortItem], proc: [Int: ProcInfo]) {
         let text = run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN"])
-        let proc = processMap()
+        var proc = processMap()
         var seen = Set<String>()
         var items: [NetPortItem] = []
         for line in text.split(separator: "\n").dropFirst() {
@@ -1644,6 +1646,10 @@ enum NetPortProbe {
             guard let port = extractPort(name) else { continue }
             let key = "\(pid):\(port)"
             guard seen.insert(key).inserted else { continue }
+            // 全局 ps 偶发漏掉监听 PID：按 PID 单查一次补全 ppid/comm/命令行，避免系统守护与自家服务落到问号兜底
+            if proc[pid] == nil, let info = lookup(pid: pid) {
+                proc[pid] = info
+            }
             let info = proc[pid]
             items.append(NetPortItem(id: key, port: port,
                 process: info?.commName ?? String(cols[0]),
@@ -1668,14 +1674,27 @@ enum NetPortProbe {
         let text = run("/bin/ps", ["-axo", "pid=,ppid=,comm=,command="])
         var map: [Int: ProcInfo] = [:]
         for line in text.split(separator: "\n") {
-            let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
-            guard tokens.count >= 3, let pid = Int(tokens[0]), let ppid = Int(tokens[1]) else { continue }
-            let comm = tokens[2].trimmingCharacters(in: CharacterSet(charactersIn: "()"))
-            let command = tokens.count >= 4 ? tokens[3...].joined(separator: " ") : String(comm)
-            let execPath = command.components(separatedBy: " ").first ?? String(comm)
-            map[pid] = ProcInfo(ppid: ppid, commName: comm, execPath: execPath, args: command)
+            if let (pid, info) = parsePsLine(String(line)) { map[pid] = info }
         }
         return map
+    }
+
+    /// 全局 ps 漏掉某 PID 时的单进程兜底查询，补全该进程的 ppid / comm / 命令行
+    static func lookup(pid: Int) -> ProcInfo? {
+        let text = run("/bin/ps", ["-p", String(pid), "-o", "pid=,ppid=,comm=,command="])
+        for line in text.split(separator: "\n") {
+            if let (p, info) = parsePsLine(String(line)), p == pid { return info }
+        }
+        return nil
+    }
+
+    private static func parsePsLine(_ line: String) -> (Int, ProcInfo)? {
+        let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
+        guard tokens.count >= 3, let pid = Int(tokens[0]), let ppid = Int(tokens[1]) else { return nil }
+        let comm = tokens[2].trimmingCharacters(in: CharacterSet(charactersIn: "()"))
+        let command = tokens.count >= 4 ? tokens[3...].joined(separator: " ") : String(comm)
+        let execPath = command.components(separatedBy: " ").first ?? String(comm)
+        return (pid, ProcInfo(ppid: ppid, commName: comm, execPath: execPath, args: command))
     }
 
     private static func run(_ path: String, _ args: [String]) -> String {
