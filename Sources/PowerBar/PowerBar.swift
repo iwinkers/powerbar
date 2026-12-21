@@ -1699,7 +1699,8 @@ enum NetPortProbe {
         }
         process.waitUntilExit()
         let data = outPipe.fileHandleForReading.readDataToEndOfFile()
-        return String(data: data, encoding: .utf8) ?? ""
+        // UTF-8 容错解码：comm 列被截断成不完整多字节字符时（如中文 .app 名），整段不至于解码失败变空；非法字节替换为 �，其余进程行照常解析
+        return String(decoding: data, as: UTF8.self)
     }
 }
 

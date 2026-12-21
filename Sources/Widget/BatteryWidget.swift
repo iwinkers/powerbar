@@ -72,8 +72,8 @@ struct BatteryWidgetView: View {
         .padding(.bottom, family == .systemSmall ? 6 : 6)
         .widgetURL(URL(string: "powerbar://refresh"))
         .containerBackground(for: .widget) {
-            // 系统可移除背景：fullColor 下显示磨砂卡片；clear/tinted 外观下系统自动替换为主题 Liquid Glass
-            ContainerRelativeShape().fill(.ultraThinMaterial)
+            // 不自绘填充：卡片表面交由系统合成（全彩给浅色/深色默认表面，色调/透明给主题玻璃）
+            Color.clear
         }
     }
 }
