@@ -1,8 +1,8 @@
 {
-  "version": "1.40.92",
-  "build": 159,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885168368242727.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.92/PowerBar-1.40.92.dmg",
-  "notes": "端口面板对全局 ps 漏掉的监听 PID 单进程补全进程信息，修复系统守护与自家电量服务误落问号；自家服务按可执行路径加固识别，系统守护补充 Cryptexes 路径前缀。",
+  "version": "1.40.93",
+  "build": 160,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885192406762596.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.93/PowerBar-1.40.93.dmg",
+  "notes": "新增充电到 90% 拔充电器提醒：所有监控设备充电中达到 90% 时推送横幅，按充电会话去重，拔充/离线后下次充电可再次提醒；右键菜单可开关。",
   "releasedAt": "2026-12-21"
 }

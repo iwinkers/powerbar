@@ -4,6 +4,7 @@ import Combine
 import ServiceManagement
 import IOKit
 import WidgetKit
+import UserNotifications
 
 // MARK: - SMC 读取（整机功耗，无需管理员权限）
 
@@ -592,6 +593,19 @@ final class PowerModel: ObservableObject {
         didSet { ThemeManager.applyPreset(themeId) }
     }
 
+    /// 充电到 90% 拔充电器提醒开关，持久化到本机，默认开启
+    @Published var chargeNotifyEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(chargeNotifyEnabled, forKey: "chargeNotifyEnabled")
+        }
+    }
+
+    /// 本次充电会话已提醒过的设备 id（拔充/离线后清除，下次充电可再次提醒）
+    private var notifiedChargeIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "chargeNotifiedIDs") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "chargeNotifiedIDs") }
+    }
+
     func format(_ value: Double) -> String {
         String(format: precision.numberFormat, value) + " W"
     }
@@ -640,6 +654,10 @@ final class PowerModel: ObservableObject {
            WidgetOrderScheme(rawValue: scheme) != nil {
             widgetOrderScheme = scheme
         }
+        if let storedNotify = UserDefaults.standard.object(forKey: "chargeNotifyEnabled") as? Bool {
+            chargeNotifyEnabled = storedNotify
+        }
+        requestNotificationAuthorization()
         persistWidgetPrefs()
         loadTodayEnergy()
         refreshSource()
@@ -783,10 +801,49 @@ final class PowerModel: ObservableObject {
                 guard let self = self else { return }
                 self.devices = merged
                 SharedStore.save(BatterySnapshot(devices: merged, updatedAt: Date()))
+                if self.chargeNotifyEnabled {
+                    self.evaluateChargeNotifications(merged)
+                }
                 // 快照更新后立即刷新桌面小组件时间线，避免等下一个 900 秒轮询周期
                 WidgetCenter.shared.reloadAllTimelines()
                 self.batteryCollecting = false
             }
+        }
+    }
+
+    /// 申请通知授权（首次进入或被系统重置后触发；拒绝则静默跳过）
+    private func requestNotificationAuthorization() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// 充电达到 90% 且本次充电会话尚未提醒过的设备，发一条拔充电器提醒；拔充/离线的设备清除已提醒标记
+    private func evaluateChargeNotifications(_ devices: [BatteryDevice]) {
+        var notified = notifiedChargeIDs
+        var changed = false
+        for d in devices {
+            guard d.isCharging else {
+                if notified.remove(d.id) != nil { changed = true }
+                continue
+            }
+            guard let level = d.level, level >= 90 else { continue }
+            if notified.contains(d.id) { continue }
+            postChargeNotification(d, level: level)
+            notified.insert(d.id)
+            changed = true
+        }
+        if changed { notifiedChargeIDs = notified }
+    }
+
+    private func postChargeNotification(_ d: BatteryDevice, level: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = "充电已到 90%"
+        content.body = "「\(d.name)」电量 \(level)%，及时拔掉充电器"
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "charge90-\(d.id)-\(Int(Date().timeIntervalSince1970))",
+            content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error { print("充电提醒推送失败：\(error)") }
         }
     }
 
@@ -2095,9 +2152,11 @@ struct MenuPanelView: View {
     let history: [(month: String, wh: Double)]
     let loginOn: Bool
     let autoUpdateOn: Bool
+    let chargeNotifyOn: Bool
     let barOrder: [BarGroup]
     let onToggleLogin: () -> Void
     let onToggleAutoUpdate: () -> Void
+    let onToggleChargeNotify: () -> Void
     let onSetPrecision: (DisplayPrecision) -> Void
     let onSetOrder: ([BarGroup]) -> Void
     let themeId: String
@@ -2220,6 +2279,7 @@ struct MenuPanelView: View {
             Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
             Button("检查更新") { onCheckUpdate() }
             Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
+            Toggle("充电到 90% 提醒", isOn: Binding(get: { chargeNotifyOn }, set: { _ in onToggleChargeNotify() }))
 
             Button(action: onAbout) {
                 HStack {
@@ -3487,9 +3547,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             history: model.energyHistory(),
             loginOn: isLoginItemEnabled,
             autoUpdateOn: isAutoUpdateEnabled,
+            chargeNotifyOn: model.chargeNotifyEnabled,
             barOrder: barOrder,
             onToggleLogin: { [weak self] in self?.menuToggleLogin() },
             onToggleAutoUpdate: { [weak self] in self?.menuToggleAutoUpdate() },
+            onToggleChargeNotify: { [weak self] in self?.model.chargeNotifyEnabled.toggle() },
             onSetPrecision: { [weak self] p in
                 self?.model.precision = p
                 self?.updateStatusTitle()
