@@ -803,13 +803,24 @@ final class PowerModel: ObservableObject {
         let previous = devices
         DispatchQueue.global().async { [weak self] in
             let fresh = BatteryCollector.collect()
-            var byID = Dictionary(uniqueKeysWithValues: fresh.map { ($0.id, $0) })
-            var merged: [BatteryDevice] = fresh
-            // 离线宽限：Wi-Fi 配对的 iOS 设备在 usbmuxd 里时有时无；
-            // 蓝牙键鼠/触控板/耳机断开后也保留图标与上次电量，20 分钟内沿用最近一次读到的电量，
-            // 超时才置离线（--），避免一离线就清空成空壳。
             let offlineGrace: TimeInterval = 1200
             let retainable: Set<BatteryDevice.Kind> = [.phone, .pad, .watch, .mac, .keyboard, .mouse, .trackpad, .headset]
+            // 本轮条目在但电量为 nil（典型：手表经 iPhone 转发，该轮会话没返回电池字段），
+            // 宽限期内沿用上次读到的电量与时间戳，避免一次瞬断就把环上电量刷成 --。
+            let previousByID = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+            let freshKept: [BatteryDevice] = fresh.map { entry in
+                guard entry.level == nil,
+                      let prev = previousByID[entry.id],
+                      let prevLevel = prev.level,
+                      Date().timeIntervalSince(prev.updatedAt) <= offlineGrace else { return entry }
+                var kept = entry
+                kept.level = prevLevel
+                kept.updatedAt = prev.updatedAt
+                kept.isCharging = false
+                return kept
+            }
+            var byID = Dictionary(uniqueKeysWithValues: freshKept.map { ($0.id, $0) })
+            var merged: [BatteryDevice] = freshKept
             for prev in previous {
                 guard byID[prev.id] == nil else { continue }
                 if retainable.contains(prev.kind) {

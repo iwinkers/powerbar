@@ -1,8 +1,8 @@
 {
-  "version": "1.40.96",
-  "build": 163,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885246776084612.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.96/PowerBar-1.40.96.dmg",
-  "notes": "修复右键面板中开机自启动、自动更新、充电到90%提醒、电量低于10%提醒四个开关点击后不回显、看似无反应的问题；开关状态改为实时绑定可观察数据，切换即时生效并记忆。",
+  "version": "1.40.97",
+  "build": 164,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885262640472186.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.97/PowerBar-1.40.97.dmg",
+  "notes": "修复 Apple Watch 经 iPhone 转发时偶发读不到电量、小组件短时显示 -- 的问题：本轮条目在但电量为 nil 时，20 分钟宽限期内沿用上次读到的电量，不再被一次瞬断覆盖。",
   "releasedAt": "2026-12-22"
 }
