@@ -20,8 +20,13 @@ else
   LEVEL="$LEVEL"
 fi
 
-# 充电状态：charging / AC Power / 已充满(charged) 都视为接电
-if printf '%s' "$BATT" | grep -qiE 'charging|AC Power|charged|finishing'; then
+# 充电状态：AC Power 直连；charging / charged / finishing 视为接电，但 discharging 不算。
+# 注意 "discharging" 里也含 "charging" 子串，必须先排除放电态，否则会误判为充电中。
+if printf '%s' "$BATT" | grep -qiE 'AC Power'; then
+  CHARGING="true"
+elif printf '%s' "$BATT" | grep -qi 'discharging'; then
+  CHARGING="false"
+elif printf '%s' "$BATT" | grep -qiE 'charging|charged|finishing'; then
   CHARGING="true"
 else
   CHARGING="false"
