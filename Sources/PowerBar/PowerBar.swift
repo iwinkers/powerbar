@@ -613,6 +613,16 @@ final class PowerModel: ObservableObject {
         }
     }
 
+    /// 自动更新开关，持久化到本机，默认关闭
+    @Published var autoUpdateEnabled: Bool = false {
+        didSet {
+            UserDefaults.standard.set(autoUpdateEnabled, forKey: "autoUpdate")
+        }
+    }
+
+    /// 开机自启动状态镜像（注册/注销后由控制器刷新），供右键面板开关实时回显
+    @Published var loginOn: Bool = false
+
     /// 本次低电会话已提醒过的设备 id（电量回升/开始充电后清除，下次低电可再次提醒）
     private var notifiedLowIDs: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: "lowNotifiedIDs") ?? []) }
@@ -673,6 +683,8 @@ final class PowerModel: ObservableObject {
         if let storedLow = UserDefaults.standard.object(forKey: "lowNotifyEnabled") as? Bool {
             lowNotifyEnabled = storedLow
         }
+        autoUpdateEnabled = UserDefaults.standard.bool(forKey: "autoUpdate")
+        loginOn = SMAppService.mainApp.status == .enabled
         requestNotificationAuthorization()
         persistWidgetPrefs()
         loadTodayEnergy()
@@ -2200,15 +2212,8 @@ struct DetailView: View {
 struct MenuPanelView: View {
     @ObservedObject var model: PowerModel
     let history: [(month: String, wh: Double)]
-    let loginOn: Bool
-    let autoUpdateOn: Bool
-    let chargeNotifyOn: Bool
-    let lowNotifyOn: Bool
     let barOrder: [BarGroup]
     let onToggleLogin: () -> Void
-    let onToggleAutoUpdate: () -> Void
-    let onToggleChargeNotify: () -> Void
-    let onToggleLowNotify: () -> Void
     let onSetPrecision: (DisplayPrecision) -> Void
     let onSetOrder: ([BarGroup]) -> Void
     let themeId: String
@@ -2328,11 +2333,11 @@ struct MenuPanelView: View {
 
             Divider()
 
-            Toggle("开机自启动", isOn: Binding(get: { loginOn }, set: { _ in onToggleLogin() }))
+            Toggle("开机自启动", isOn: Binding(get: { model.loginOn }, set: { _ in onToggleLogin() }))
             Button("检查更新") { onCheckUpdate() }
-            Toggle("自动更新", isOn: Binding(get: { autoUpdateOn }, set: { _ in onToggleAutoUpdate() }))
-            Toggle("充电到 90% 提醒", isOn: Binding(get: { chargeNotifyOn }, set: { _ in onToggleChargeNotify() }))
-            Toggle("电量低于 10% 提醒", isOn: Binding(get: { lowNotifyOn }, set: { _ in onToggleLowNotify() }))
+            Toggle("自动更新", isOn: $model.autoUpdateEnabled)
+            Toggle("充电到 90% 提醒", isOn: $model.chargeNotifyEnabled)
+            Toggle("电量低于 10% 提醒", isOn: $model.lowNotifyEnabled)
 
             Button(action: onAbout) {
                 HStack {
@@ -3598,15 +3603,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MenuPanelView(
             model: model,
             history: model.energyHistory(),
-            loginOn: isLoginItemEnabled,
-            autoUpdateOn: isAutoUpdateEnabled,
-            chargeNotifyOn: model.chargeNotifyEnabled,
-            lowNotifyOn: model.lowNotifyEnabled,
             barOrder: barOrder,
             onToggleLogin: { [weak self] in self?.menuToggleLogin() },
-            onToggleAutoUpdate: { [weak self] in self?.menuToggleAutoUpdate() },
-            onToggleChargeNotify: { [weak self] in self?.model.chargeNotifyEnabled.toggle() },
-            onToggleLowNotify: { [weak self] in self?.model.lowNotifyEnabled.toggle() },
             onSetPrecision: { [weak self] p in
                 self?.model.precision = p
                 self?.updateStatusTitle()
@@ -3734,7 +3732,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if !silent { self.showLatest() }
                     return
                 }
-                let auto = UserDefaults.standard.bool(forKey: "autoUpdate")
+                let auto = self.model.autoUpdateEnabled
                 // 静默检查跳过用户明确忽略过的版本；开启自动更新时不再受跳过记录限制
                 if silent, !auto,
                    UserDefaults.standard.string(forKey: "skippedUpdateVersion") == rel.version {
@@ -3792,13 +3790,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.runModal()
     }
 
-    private var isLoginItemEnabled: Bool {
-        SMAppService.mainApp.status == .enabled
-    }
-
     @objc private func menuToggleLogin() {
         do {
-            if isLoginItemEnabled {
+            if model.loginOn {
                 try SMAppService.mainApp.unregister()
             } else {
                 try SMAppService.mainApp.register()
@@ -3809,15 +3803,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = error.localizedDescription
             alert.addButton(withTitle: "好")
             alert.runModal()
+            return
+        }
+        // 注册/注销可能异步落库，先按当前状态回显，稍后再同步一次系统真实状态
+        model.loginOn = SMAppService.mainApp.status == .enabled
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            self.model.loginOn = SMAppService.mainApp.status == .enabled
         }
     }
 
-    private var isAutoUpdateEnabled: Bool {
-        UserDefaults.standard.bool(forKey: "autoUpdate")
-    }
-
     @objc private func menuToggleAutoUpdate() {
-        UserDefaults.standard.set(!isAutoUpdateEnabled, forKey: "autoUpdate")
+        model.autoUpdateEnabled.toggle()
     }
 
     private func openLoginItemsSettings() {
