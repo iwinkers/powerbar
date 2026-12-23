@@ -24,8 +24,8 @@ targets:
       properties:
         CFBundleDisplayName: 小电表
         CFBundleName: 小电表
-        CFBundleShortVersionString: "1.40.107"
-        CFBundleVersion: "174"
+        CFBundleShortVersionString: "1.40.108"
+        CFBundleVersion: "175"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"

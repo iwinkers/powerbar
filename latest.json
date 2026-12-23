@@ -1,8 +1,8 @@
 {
-  "version": "1.40.107",
-  "build": 174,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885405956170787.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.107/PowerBar-1.40.107.dmg",
-  "notes": "移除内嵌 WidgetKit 桌面电量小组件（扩展、设备显隐/排序偏好与深链一并去除）；菜单栏与左键面板功能不变。",
+  "version": "1.40.108",
+  "build": 175,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885406583111819.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.108/PowerBar-1.40.108.dmg",
+  "notes": "左键面板网络速率胶囊上移到 CPU/内存之上；接口与设备列表移入右键面板「接口设备」二级侧面板（同端口/能耗/磁盘/网络范式）。",
   "releasedAt": "2026-12-24"
 }

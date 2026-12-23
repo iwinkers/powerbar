@@ -2332,15 +2332,7 @@ struct DetailView: View {
                 }
             }
 
-            // CPU / 内存
-            HStack(spacing: 8) {
-                SystemTile(title: "CPU", value: model.cpuPercentText,
-                           ratio: max(0, model.cpuUsage), detail: cpuDetail)
-                SystemTile(title: "内存", value: memoryPercentText,
-                           ratio: model.memoryUsage, detail: memoryDetail)
-            }
-
-            // 网络：胶囊标签
+            // 网络：胶囊标签（置于 CPU / 内存之上）
             HStack(spacing: 8) {
                 netChip(arrow: "↑", text: model.netUpText)
                 netChip(arrow: "↓", text: model.netDownText)
@@ -2350,29 +2342,12 @@ struct DetailView: View {
                     .foregroundStyle(.secondary)
             }
 
-            sectionHeader(icon: "cable.connector", title: "接口与设备", trailing: "每天扫描一次")
-
-            VStack(spacing: 6) {
-                ForEach(model.ports) { port in
-                    HStack(spacing: 8) {
-                        Image(systemName: port.icon)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(port.active ? accent : Color.secondary)
-                            .frame(width: 20, height: 20)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(port.active ? accent.opacity(isDark ? 0.22 : 0.15) : Color.primary.opacity(0.07)))
-                        Text(port.title)
-                            .font(.system(size: 11, design: .rounded))
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        Text(port.detail)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                    }
-                    .opacity(port.active ? 1 : 0.62)
-                }
+            // CPU / 内存
+            HStack(spacing: 8) {
+                SystemTile(title: "CPU", value: model.cpuPercentText,
+                           ratio: max(0, model.cpuUsage), detail: cpuDetail)
+                SystemTile(title: "内存", value: memoryPercentText,
+                           ratio: model.memoryUsage, detail: memoryDetail)
             }
 
             Divider()
@@ -2462,6 +2437,10 @@ struct MenuPanelView: View {
     let onShowNet: () -> Void
     /// 注册网络榜单锚点视图
     let onNetAnchor: (NSView) -> Void
+    /// 点击「接口设备」：在该行右侧弹出接口与设备二级面板
+    let onShowDevices: () -> Void
+    /// 注册接口设备锚点视图
+    let onDeviceAnchor: (NSView) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -2541,6 +2520,26 @@ struct MenuPanelView: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onNetAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 接口设备：点击后在右侧弹出接口与设备二级面板，口径与端口/能耗面板一致
+            Button {
+                onShowDevices()
+            } label: {
+                HStack {
+                    Text("接口设备")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 150)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onDeviceAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -2824,6 +2823,61 @@ struct ActivitySidePanelView: View {
                         .foregroundStyle(.secondary)
                 )
         }
+    }
+}
+
+/// 接口与设备二级面板：雷雳/USB/显示器/网口/打印机等外接设备，口径同左键原列表
+struct DeviceSidePanelView: View {
+    @ObservedObject var model: PowerModel
+    @Environment(\.colorScheme) private var scheme
+
+    private var isDark: Bool { scheme == .dark }
+    private var accent: Color {
+        Color(nsColor: ThemeManager.current.accent(forDark: isDark))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if model.ports.isEmpty {
+                Text("正在扫描接口与设备…")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack(alignment: .center, spacing: 6) {
+                    Text("接口与设备")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text("每天扫描一次")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                ForEach(model.ports) { port in
+                    HStack(spacing: 8) {
+                        Image(systemName: port.icon)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(port.active ? accent : Color.secondary)
+                            .frame(width: 20, height: 20)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(port.active ? accent.opacity(isDark ? 0.22 : 0.15) : Color.primary.opacity(0.07)))
+                        Text(port.title)
+                            .font(.system(size: 11, design: .rounded))
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Text(port.detail)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                    .opacity(port.active ? 1 : 0.62)
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 330)
+        .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 }
 
@@ -3447,6 +3501,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var netPopover: NSPopover!
     private var netHost: NSHostingController<ActivitySidePanelView>!
     private var netAnchor: NSView?
+    private var devicePopover: NSPopover!
+    private var deviceHost: NSHostingController<DeviceSidePanelView>!
+    private var deviceAnchor: NSView?
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
     private var appearanceObservation: NSKeyValueObservation?
@@ -3524,6 +3581,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         netPopover.contentViewController = netHost
         netHost.view.layoutSubtreeIfNeeded()
         netPopover.contentSize = netHost.view.fittingSize
+
+        // 接口与设备二级面板：从「接口设备」行右侧滑出
+        devicePopover = NSPopover()
+        devicePopover.behavior = .transient
+        deviceHost = NSHostingController(rootView: makeDevicePanel())
+        devicePopover.contentViewController = deviceHost
+        deviceHost.view.layoutSubtreeIfNeeded()
+        devicePopover.contentSize = deviceHost.view.fittingSize
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -4035,7 +4100,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onShowDisk: { [weak self] in self?.toggleDiskSide() },
             onDiskAnchor: { [weak self] view in self?.diskAnchor = view },
             onShowNet: { [weak self] in self?.toggleNetSide() },
-            onNetAnchor: { [weak self] view in self?.netAnchor = view }
+            onNetAnchor: { [weak self] view in self?.netAnchor = view },
+            onShowDevices: { [weak self] in self?.toggleDeviceSide() },
+            onDeviceAnchor: { [weak self] view in self?.deviceAnchor = view }
         )
     }
 
@@ -4055,6 +4122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeNetPanel() -> ActivitySidePanelView {
         ActivitySidePanelView(model: model, rows: model.netApps, rightHeader: "网络活动",
                               emptyText: "正在统计网络活动…")
+    }
+
+    private func makeDevicePanel() -> DeviceSidePanelView {
+        DeviceSidePanelView(model: model)
     }
 
     /// 能耗二级面板：锚定在对应菜单行右侧，再次点击收起
@@ -4111,12 +4182,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         netPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
+    /// 接口与设备二级面板：锚定在「接口设备」行右侧，再次点击收起
+    private func toggleDeviceSide() {
+        if devicePopover.isShown {
+            devicePopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: devicePopover)
+        guard let anchor = deviceAnchor else { return }
+        model.refreshPortsIfNeeded(force: true)
+        deviceHost.rootView = makeDevicePanel()
+        deviceHost.view.layoutSubtreeIfNeeded()
+        devicePopover.contentSize = deviceHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        devicePopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
     /// 关闭除指定面板外的其余二级浮层，保证同一时间只显示一个侧面板
     private func closeOtherSides(except active: NSPopover) {
         if portPopover !== active && portPopover.isShown { portPopover.performClose(nil) }
         if powerPopover !== active && powerPopover.isShown { powerPopover.performClose(nil) }
         if diskPopover !== active && diskPopover.isShown { diskPopover.performClose(nil) }
         if netPopover !== active && netPopover.isShown { netPopover.performClose(nil) }
+        if devicePopover !== active && devicePopover.isShown { devicePopover.performClose(nil) }
     }
 
     /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
@@ -4153,6 +4243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if powerPopover.isShown { powerPopover.performClose(nil) }
         if diskPopover.isShown { diskPopover.performClose(nil) }
         if netPopover.isShown { netPopover.performClose(nil) }
+        if devicePopover.isShown { devicePopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
         // 打开右键面板时强制刷新端口占用与活动榜单（能耗/磁盘/网络），供二级面板展示最新聚合结果
