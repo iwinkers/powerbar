@@ -1,8 +1,8 @@
 {
-  "version": "1.40.97",
-  "build": 164,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885262640472186.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.97/PowerBar-1.40.97.dmg",
-  "notes": "修复 Apple Watch 经 iPhone 转发时偶发读不到电量、小组件短时显示 -- 的问题：本轮条目在但电量为 nil 时，20 分钟宽限期内沿用上次读到的电量，不再被一次瞬断覆盖。",
-  "releasedAt": "2026-12-22"
+  "version": "1.40.98",
+  "build": 165,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885392072679466.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.98/PowerBar-1.40.98.dmg",
+  "notes": "修复充电到 90%、电量低于 10% 提醒在同一会话内反复推送：每台设备各只提醒一次，标记保留到电量回落 80% 以下或回升 15% 以上才重新武装，不再因某一轮没读到充电态而误清。",
+  "releasedAt": "2026-12-24"
 }

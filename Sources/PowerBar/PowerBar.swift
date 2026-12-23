@@ -816,7 +816,7 @@ final class PowerModel: ObservableObject {
                 var kept = entry
                 kept.level = prevLevel
                 kept.updatedAt = prev.updatedAt
-                kept.isCharging = false
+                kept.isCharging = prev.isCharging
                 return kept
             }
             var byID = Dictionary(uniqueKeysWithValues: freshKept.map { ($0.id, $0) })
@@ -858,16 +858,18 @@ final class PowerModel: ObservableObject {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    /// 充电达到 90% 且本次充电会话尚未提醒过的设备，发一条拔充电器提醒；拔充/离线的设备清除已提醒标记
+    /// 充电到 90% 每台设备只提醒一次：达到 90% 且充电中时发一条；标记保留到电量回落至 80% 以下
+    /// （进入新一轮充电）才解除，不因某一轮没读到充电态就清除，避免转发会话抖动导致重复推送。
     private func evaluateChargeNotifications(_ devices: [BatteryDevice]) {
         var notified = notifiedChargeIDs
         var changed = false
         for d in devices {
-            guard d.isCharging else {
+            // 电量已知且已回落到 80% 以下，视为新一轮充电，解除本次高电提醒标记
+            if let level = d.level, level < 80 {
                 if notified.remove(d.id) != nil { changed = true }
                 continue
             }
-            guard let level = d.level, level >= 90 else { continue }
+            guard d.isCharging, let level = d.level, level >= 90 else { continue }
             if notified.contains(d.id) { continue }
             postChargeNotification(d, level: level)
             notified.insert(d.id)
@@ -889,16 +891,18 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    /// 电量低于 10% 且未充电、本次低电会话尚未提醒过的设备，发一条充电提醒；电量回升或开始充电后清除已提醒标记
+    /// 电量低于 10% 每台设备只提醒一次：未充电且低于 10% 时发一条；标记保留到电量回升到 15% 以上
+    /// （脱离低电）才解除，不因某一轮开始充电或没读到电量就清除，避免低电会话抖动导致重复推送。
     private func evaluateLowBatteryNotifications(_ devices: [BatteryDevice]) {
         var notified = notifiedLowIDs
         var changed = false
         for d in devices {
-            // 已在充电或电量已回升到 10% 及以上，清除本次低电提醒标记
-            guard !d.isCharging, let level = d.level, level < 10 else {
+            // 电量已知且已回升到 15% 以上，脱离低电，解除本次低电提醒标记
+            if let level = d.level, level >= 15 {
                 if notified.remove(d.id) != nil { changed = true }
                 continue
             }
+            guard !d.isCharging, let level = d.level, level < 10 else { continue }
             if notified.contains(d.id) { continue }
             postLowBatteryNotification(d, level: level)
             notified.insert(d.id)
