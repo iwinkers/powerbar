@@ -24,18 +24,14 @@ targets:
       properties:
         CFBundleDisplayName: 小电表
         CFBundleName: 小电表
-        CFBundleShortVersionString: "1.40.106"
-        CFBundleVersion: "173"
+        CFBundleShortVersionString: "1.40.107"
+        CFBundleVersion: "174"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"
         CFBundleIconName: AppIcon
         NSHumanReadableCopyright: 少年先生
         NSBluetoothAlwaysUsageDescription: 用于读取已配对蓝牙键盘、鼠标等外设的电量与系统显示名称。
-        CFBundleURLTypes:
-          - CFBundleURLName: com.shaonian.powerbar
-            CFBundleURLSchemes:
-              - powerbar
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shaonian.powerbar
@@ -47,32 +43,4 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Sources/PowerBar/PowerBar-Bridging-Header.h
         HEADER_SEARCH_PATHS: Sources/PowerBar
         SWIFT_VERSION: "5.0"
-        OTHER_LDFLAGS: -framework WidgetKit -framework IOBluetooth
-    dependencies:
-      - target: PowerBarWidget
-        embed: true
-
-  PowerBarWidget:
-    type: app-extension
-    platform: macOS
-    sources:
-      - path: Sources/Widget
-      - path: Sources/Shared
-    info:
-      path: Support/Widget-Info.plist
-      properties:
-        CFBundleDisplayName: 设备电量
-        CFBundleName: PowerBarWidget
-        CFBundleShortVersionString: "1.40.106"
-        CFBundleVersion: "173"
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.shaonian.powerbar.widget
-        PRODUCT_NAME: PowerBarWidget
-        DEVELOPMENT_TEAM: QPYM3F5A3Y
-        CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: Entitlements/Widget.entitlements
-        ENABLE_HARDENED_RUNTIME: YES
-        SWIFT_VERSION: "5.0"
+        OTHER_LDFLAGS: -framework IOBluetooth

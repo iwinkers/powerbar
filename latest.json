@@ -1,8 +1,8 @@
 {
-  "version": "1.40.106",
-  "build": 173,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885405045107783.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.106/PowerBar-1.40.106.dmg",
-  "notes": "端口/能耗/磁盘/网络面板里的系统守护与未知进程，兜底显示名由 ps comm 截断路径改为命令行完整路径最后一段二进制名（如 rapportd、secd），便于识别。",
+  "version": "1.40.107",
+  "build": 174,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885405956170787.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.107/PowerBar-1.40.107.dmg",
+  "notes": "移除内嵌 WidgetKit 桌面电量小组件（扩展、设备显隐/排序偏好与深链一并去除）；菜单栏与左键面板功能不变。",
   "releasedAt": "2026-12-24"
 }

@@ -19,29 +19,18 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.40.106</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.shaonian.powerbar</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>powerbar</string>
-			</array>
-		</dict>
-	</array>
+	<string>1.40.107</string>
 	<key>CFBundleVersion</key>
-	<string>173</string>
+	<string>174</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>用于读取已配对蓝牙键盘、鼠标等外设的电量与系统显示名称。</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>少年先生</string>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>用于读取已配对蓝牙键盘、鼠标等外设的电量与系统显示名称。</string>
 </dict>
 </plist>

@@ -9,42 +9,15 @@
 /* Begin PBXBuildFile section */
 		077636D3955CFBEEC8BDF07C /* PowerBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FACC2FAFB5DECDCF51F7430 /* PowerBar.swift */; };
 		142DC73A58D21D0967DD4658 /* libimobiledevice in Resources */ = {isa = PBXBuildFile; fileRef = 57C985580F03560F33B2EE7C /* libimobiledevice */; };
-		1CE283B4DCB25618002C74F6 /* BatteryWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 508DB90E32E73B6C0F213A2B /* BatteryWidget.swift */; };
 		1D4EF60FEB691CE3938E9AE4 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = D27D2CBF41CD31A5FE87E022 /* main.swift */; };
 		2ECECFA47D702C9C6C12E6A4 /* zh_CN.lproj in Resources */ = {isa = PBXBuildFile; fileRef = 8D8E091C538BD562C6B0C8CB /* zh_CN.lproj */; };
-		3EA36D68674FC911AC025B34 /* PowerBarWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FDD5544E7FDA5AE39CA87738 /* PowerBarWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		618C49DE780ECC083B40348F /* AccpsCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12450E65CAC19E7CEAC9B0BA /* AccpsCollector.swift */; };
 		71E93C3DB3C3D882548F1410 /* IDeviceCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35974C8C084E8940E62D379 /* IDeviceCollector.swift */; };
 		994DB43E0EFF0EE1C919A305 /* BatteryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712E63B950011E0B1D3E7B9E /* BatteryModel.swift */; };
 		B9BE447CFD5D80F0F5E48E47 /* MediaProbe.c in Sources */ = {isa = PBXBuildFile; fileRef = 80DB24CA9D514F0AF885DBE6 /* MediaProbe.c */; };
 		D0EF68D34F4F2A4E94E25607 /* Assets.car in Resources */ = {isa = PBXBuildFile; fileRef = 9EE60C14764B6D905250F925 /* Assets.car */; };
-		EAC4BB075D93428382436970 /* BatteryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712E63B950011E0B1D3E7B9E /* BatteryModel.swift */; };
 		F171D8A0A450EEB83FF842F1 /* BatteryCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F4F75D9FEDF4CAE6472B22E /* BatteryCollector.swift */; };
 /* End PBXBuildFile section */
-
-/* Begin PBXContainerItemProxy section */
-		1965248C14B10D573F0CE0BA /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = C2DF0B0D82AB28324E170728 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = D3152E560804B33342618DD5;
-			remoteInfo = PowerBarWidget;
-		};
-/* End PBXContainerItemProxy section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		22A43BA7AC81F6017187B1FD /* Embed Foundation Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				3EA36D68674FC911AC025B34 /* PowerBarWidget.appex in Embed Foundation Extensions */,
-			);
-			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		0AB5EED472EF51AD490FCBA4 /* MediaProbe.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaProbe.h; sourceTree = "<group>"; };
@@ -52,7 +25,6 @@
 		12450E65CAC19E7CEAC9B0BA /* AccpsCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccpsCollector.swift; sourceTree = "<group>"; };
 		2FACC2FAFB5DECDCF51F7430 /* PowerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerBar.swift; sourceTree = "<group>"; };
 		320284A0D6756F79C10D46E8 /* PowerBar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PowerBar.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		508DB90E32E73B6C0F213A2B /* BatteryWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryWidget.swift; sourceTree = "<group>"; };
 		57C985580F03560F33B2EE7C /* libimobiledevice */ = {isa = PBXFileReference; lastKnownFileType = folder; name = libimobiledevice; path = Resources/libimobiledevice; sourceTree = SOURCE_ROOT; };
 		6F4F75D9FEDF4CAE6472B22E /* BatteryCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryCollector.swift; sourceTree = "<group>"; };
 		712E63B950011E0B1D3E7B9E /* BatteryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryModel.swift; sourceTree = "<group>"; };
@@ -61,7 +33,6 @@
 		9EE60C14764B6D905250F925 /* Assets.car */ = {isa = PBXFileReference; path = Assets.car; sourceTree = "<group>"; };
 		D27D2CBF41CD31A5FE87E022 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		E35974C8C084E8940E62D379 /* IDeviceCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IDeviceCollector.swift; sourceTree = "<group>"; };
-		FDD5544E7FDA5AE39CA87738 /* PowerBarWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PowerBarWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -85,14 +56,6 @@
 				2FACC2FAFB5DECDCF51F7430 /* PowerBar.swift */,
 			);
 			path = PowerBar;
-			sourceTree = "<group>";
-		};
-		627B97159D1793FF11CBABD9 /* Widget */ = {
-			isa = PBXGroup;
-			children = (
-				508DB90E32E73B6C0F213A2B /* BatteryWidget.swift */,
-			);
-			path = Widget;
 			sourceTree = "<group>";
 		};
 		7DA0C6955E325F4C4493756F /* Shared */ = {
@@ -128,7 +91,6 @@
 				42433582D2F59447274D6DF1 /* App */,
 				6117512F629E4499ACC76599 /* PowerBar */,
 				7DA0C6955E325F4C4493756F /* Shared */,
-				627B97159D1793FF11CBABD9 /* Widget */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -137,7 +99,6 @@
 			isa = PBXGroup;
 			children = (
 				320284A0D6756F79C10D46E8 /* PowerBar.app */,
-				FDD5544E7FDA5AE39CA87738 /* PowerBarWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -151,12 +112,10 @@
 			buildPhases = (
 				C177D79E4B89E1B5EDDBCC59 /* Sources */,
 				C64483E17FF9533DFA02304D /* Resources */,
-				22A43BA7AC81F6017187B1FD /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				426160AE61D4FF50911D4795 /* PBXTargetDependency */,
 			);
 			name = PowerBar;
 			packageProductDependencies = (
@@ -164,23 +123,6 @@
 			productName = PowerBar;
 			productReference = 320284A0D6756F79C10D46E8 /* PowerBar.app */;
 			productType = "com.apple.product-type.application";
-		};
-		D3152E560804B33342618DD5 /* PowerBarWidget */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 25412A5530F0C5194A6161DC /* Build configuration list for PBXNativeTarget "PowerBarWidget" */;
-			buildPhases = (
-				2BCAA11EAA93002F7934D987 /* Sources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = PowerBarWidget;
-			packageProductDependencies = (
-			);
-			productName = PowerBarWidget;
-			productReference = FDD5544E7FDA5AE39CA87738 /* PowerBarWidget.appex */;
-			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -192,10 +134,6 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					331E4C6ED1ED3B0DAA38300F = {
-						DevelopmentTeam = QPYM3F5A3Y;
-						ProvisioningStyle = Automatic;
-					};
-					D3152E560804B33342618DD5 = {
 						DevelopmentTeam = QPYM3F5A3Y;
 						ProvisioningStyle = Automatic;
 					};
@@ -216,7 +154,6 @@
 			projectRoot = "";
 			targets = (
 				331E4C6ED1ED3B0DAA38300F /* PowerBar */,
-				D3152E560804B33342618DD5 /* PowerBarWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -235,15 +172,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		2BCAA11EAA93002F7934D987 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				EAC4BB075D93428382436970 /* BatteryModel.swift in Sources */,
-				1CE283B4DCB25618002C74F6 /* BatteryWidget.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		C177D79E4B89E1B5EDDBCC59 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -259,14 +187,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXTargetDependency section */
-		426160AE61D4FF50911D4795 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = D3152E560804B33342618DD5 /* PowerBarWidget */;
-			targetProxy = 1965248C14B10D573F0CE0BA /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		291510093BC52A25BCA4F047 /* Release */ = {
@@ -324,27 +244,6 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
-		};
-		5132CBECF439E5E15BCC0577 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Entitlements/Widget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = QPYM3F5A3Y;
-				ENABLE_HARDENED_RUNTIME = YES;
-				INFOPLIST_FILE = "Support/Widget-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.shaonian.powerbar.widget;
-				PRODUCT_NAME = PowerBarWidget;
-				SDKROOT = macosx;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Debug;
 		};
 		52DC2C3D9D0F39BC54D0241C /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -424,32 +323,11 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				OTHER_LDFLAGS = "-framework WidgetKit";
+				OTHER_LDFLAGS = "-framework IOBluetooth";
 				PRODUCT_BUNDLE_IDENTIFIER = com.shaonian.powerbar;
 				PRODUCT_NAME = PowerBar;
 				SDKROOT = macosx;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/PowerBar/PowerBar-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
-			};
-			name = Release;
-		};
-		CE433F12EE46F32607DCFF8A /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Entitlements/Widget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = QPYM3F5A3Y;
-				ENABLE_HARDENED_RUNTIME = YES;
-				INFOPLIST_FILE = "Support/Widget-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.shaonian.powerbar.widget;
-				PRODUCT_NAME = PowerBarWidget;
-				SDKROOT = macosx;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -469,7 +347,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				OTHER_LDFLAGS = "-framework WidgetKit";
+				OTHER_LDFLAGS = "-framework IOBluetooth";
 				PRODUCT_BUNDLE_IDENTIFIER = com.shaonian.powerbar;
 				PRODUCT_NAME = PowerBar;
 				SDKROOT = macosx;
@@ -481,15 +359,6 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		25412A5530F0C5194A6161DC /* Build configuration list for PBXNativeTarget "PowerBarWidget" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				5132CBECF439E5E15BCC0577 /* Debug */,
-				CE433F12EE46F32607DCFF8A /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
-		};
 		3C38A4D18A7DF90ECE8FE850 /* Build configuration list for PBXProject "PowerBar" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

@@ -3,7 +3,6 @@ import SwiftUI
 import Combine
 import ServiceManagement
 import IOKit
-import WidgetKit
 import UserNotifications
 
 // MARK: - SMC 读取（整机功耗，无需管理员权限）
@@ -489,9 +488,6 @@ final class PowerModel: ObservableObject {
     @Published var netUp: Double = 0        // 上传，字节/秒
     @Published var netDown: Double = 0      // 下载，字节/秒
     @Published var devices: [BatteryDevice] = []
-    /// 小组件展示偏好：被隐藏的设备 id 集合 + 排序方案
-    @Published var hiddenDeviceIDs: Set<String> = []
-    @Published var widgetOrderScheme: String = WidgetOrderScheme.phoneWatchPad.rawValue
 
     var memoryUsage: Double {
         memoryTotal > 0 ? min(1, Double(memoryUsed) / Double(memoryTotal)) : 0
@@ -698,13 +694,6 @@ final class PowerModel: ObservableObject {
            storedG >= 0 && storedG <= 1 {
             glassStrength = storedG
         }
-        if let hidden = UserDefaults.standard.array(forKey: "widgetHiddenIDs") as? [String] {
-            hiddenDeviceIDs = Set(hidden)
-        }
-        if let scheme = UserDefaults.standard.string(forKey: "widgetOrderScheme"),
-           WidgetOrderScheme(rawValue: scheme) != nil {
-            widgetOrderScheme = scheme
-        }
         if let storedNotify = UserDefaults.standard.object(forKey: "chargeNotifyEnabled") as? Bool {
             chargeNotifyEnabled = storedNotify
         }
@@ -714,7 +703,6 @@ final class PowerModel: ObservableObject {
         autoUpdateEnabled = UserDefaults.standard.bool(forKey: "autoUpdate")
         loginOn = SMAppService.mainApp.status == .enabled
         requestNotificationAuthorization()
-        persistWidgetPrefs()
         loadTodayEnergy()
         purgePreCutoffEnergy()
         refreshSource()
@@ -826,7 +814,7 @@ final class PowerModel: ObservableObject {
     }
 
     /// 采集设备电量并与旧快照合并：Apple 设备/本机/键鼠触控板耳机本次未采到时，宽限期内保留上次电量，
-    /// 超时才置离线（--）；条目保留图标，不再断开即移除。结果写入快照供桌面小组件读取。
+    /// 超时才置离线（--）；条目保留图标，不再断开即移除。结果写入本地快照备份。
     func refreshDevices() {
         guard !batteryCollecting else { return }
         batteryCollecting = true
@@ -876,8 +864,6 @@ final class PowerModel: ObservableObject {
                 if self.lowNotifyEnabled {
                     self.evaluateLowBatteryNotifications(merged)
                 }
-                // 快照更新后立即刷新桌面小组件时间线，避免等下一个 900 秒轮询周期
-                WidgetCenter.shared.reloadAllTimelines()
                 self.batteryCollecting = false
             }
         }
@@ -951,40 +937,6 @@ final class PowerModel: ObservableObject {
             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
             if let error = error { print("低电提醒推送失败：\(error)") }
-        }
-    }
-
-    /// 持久化小组件显隐/排序偏好，并同步到共享容器供 appex 读取，随后刷新时间线
-    private func persistWidgetPrefs() {
-        UserDefaults.standard.set(Array(hiddenDeviceIDs), forKey: "widgetHiddenIDs")
-        UserDefaults.standard.set(widgetOrderScheme, forKey: "widgetOrderScheme")
-        SharedStore.savePrefs(WidgetPrefs(hiddenIDs: Array(hiddenDeviceIDs),
-                                          orderScheme: widgetOrderScheme))
-        WidgetCenter.shared.reloadAllTimelines()
-    }
-
-    /// 切换某台设备在小组件中的显示/隐藏
-    func toggleDeviceHidden(_ id: String) {
-        if hiddenDeviceIDs.contains(id) {
-            hiddenDeviceIDs.remove(id)
-        } else {
-            hiddenDeviceIDs.insert(id)
-        }
-        persistWidgetPrefs()
-    }
-
-    /// 切换小组件排序方案
-    func setWidgetOrderScheme(_ raw: String) {
-        guard WidgetOrderScheme(rawValue: raw) != nil else { return }
-        widgetOrderScheme = raw
-        persistWidgetPrefs()
-    }
-
-    /// 右键菜单「刷新小组件」：立即重采电量，再刷新小组件时间线
-    func refreshWidget() {
-        refreshDevices()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
@@ -2510,12 +2462,6 @@ struct MenuPanelView: View {
     let onShowNet: () -> Void
     /// 注册网络榜单锚点视图
     let onNetAnchor: (NSView) -> Void
-    /// 手动刷新小组件：重采电量并刷新时间线
-    let onRefreshWidget: () -> Void
-    /// 切换某台设备在小组件中的显示/隐藏
-    let onToggleDevice: (String) -> Void
-    /// 切换小组件排序方案
-    let onSetOrderScheme: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -2646,38 +2592,6 @@ struct MenuPanelView: View {
                 Divider()
                 Button("自定义…") { onPickCustom() }
             } label: { rowLabel("主题色") }
-
-            Menu {
-                Menu("设备排序") {
-                    ForEach(WidgetOrderScheme.allCases, id: \.rawValue) { scheme in
-                        Button(scheme.label) { onSetOrderScheme(scheme.rawValue) }
-                    }
-                }
-                Divider()
-                if model.devices.isEmpty {
-                    Text("暂无可显示设备")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(model.devices) { device in
-                        Button {
-                            onToggleDevice(device.id)
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: device.kind.symbol)
-                                    .font(.system(size: 11))
-                                Text(device.name).lineLimit(1)
-                                Spacer()
-                                if !model.hiddenDeviceIDs.contains(device.id) {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                            }
-                        }
-                    }
-                }
-            } label: { rowLabel("小组件设备") }
-
-            Button("刷新小组件") { onRefreshWidget() }
 
             Divider()
 
@@ -3273,16 +3187,6 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         /usr/bin/xattr -dr com.apple.quarantine "\(Self.appPath)" 2>/dev/null
         # 重新注册新包，避免 LaunchServices 仍指向被替换前的旧镜像
         /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R -trusted "\(Self.appPath)" 2>/dev/null || true
-        # 清掉旧小组件归档/快照缓存，强制 chronod 从新包重建时间线，不沿用旧归档层
-        rm -rf "$HOME/Library/Containers/com.shaonian.powerbar.widget/Data/SystemData/com.apple.chrono" 2>/dev/null || true
-        # 退出旧版小组件扩展与 chronod：覆盖安装后旧镜像驻留会把组件回退灰环占位，
-        # 杀掉后 chronod 由 launchd 自动拉起，并从新包重建扩展会话与时间线。
-        for pid in $(pgrep -f "PowerBarWidget.appex/Contents/MacOS" 2>/dev/null); do
-          [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null
-        done
-        for pid in $(pgrep -f "ChronoCore.framework/Support/chronod" 2>/dev/null); do
-          [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null
-        done
         /usr/bin/open -a "\(Self.appPath)"
         rm -rf "\(stage)" "\(dmgPath)" "$0"
         exit 0
@@ -3651,17 +3555,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 立刻显示一次读数
         if model.watts > 0 {
             updateStatusTitle()
-        }
-    }
-
-    /// 小组件点击通过 powerbar://refresh 深链唤起：立即重采电量并刷新小组件时间线。
-    func application(_ app: NSApplication, open urls: [URL]) {
-        for url in urls {
-            guard url.host == "refresh" else { continue }
-            model.refreshDevices()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                WidgetCenter.shared.reloadAllTimelines()
-            }
         }
     }
 
@@ -4142,10 +4035,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onShowDisk: { [weak self] in self?.toggleDiskSide() },
             onDiskAnchor: { [weak self] view in self?.diskAnchor = view },
             onShowNet: { [weak self] in self?.toggleNetSide() },
-            onNetAnchor: { [weak self] view in self?.netAnchor = view },
-            onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
-            onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
-            onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) }
+            onNetAnchor: { [weak self] view in self?.netAnchor = view }
         )
     }
 

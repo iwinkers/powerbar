@@ -3,7 +3,7 @@
 """
 mini 端局域网电量接收服务。
 监听 0.0.0.0:8765，接收另一台 Mac（MacBook）推送的电池电量，写入 remote.json，
-供小电表主 App 的采集器读取并入小组件快照。
+供小电表主 App 的采集器读取并入电量快照。
 
 接口：
   POST /battery   body: {"name": "MacBook", "level": 87, "isCharging": true}
