@@ -2286,6 +2286,8 @@ struct MenuPanelView: View {
                 .frame(minWidth: 150)
                 .background(AnchorView(onAppear: onPortAnchor))
             }
+            .buttonStyle(.plain)
+            .noFocusEffect()
 
             // 液态玻璃通透度滑杆：和主面板共用同一个持久化值（置顶）
             HStack(spacing: 12) {
