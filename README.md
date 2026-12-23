@@ -2,7 +2,7 @@
 
 macOS 菜单栏常驻的整机功耗与硬件监控工具：实时功率、充电功率、CPU / 内存 / 硬盘占用、网络速率、接口与外接设备一览，纯原生 Swift + SwiftUI 实现，无 Dock 图标。
 
-- 当前版本：**1.40.108（build 175）**
+- 当前版本：**1.40.109（build 176）**
 - Bundle ID：`com.shaonian.powerbar`
 - 安装路径：`/Applications/小电表.app`
 - 系统要求：macOS 14 及以上（Apple Silicon / Intel）
@@ -25,6 +25,10 @@ macOS 菜单栏常驻的整机功耗与硬件监控工具：实时功率、充�
 - 接口与设备：雷雳 / USB-C 口状态与链路速率、USB 外接设备、显示器、网络打印机、有线网口与对端路由器、外置存储，每天扫描一次
 - 设备电量：iPhone / iPad / Apple Watch、HID 键鼠、本机电池与局域网推送的另一台 Mac，每行显示名称、传输方式、充电态与电量百分比；离线设备保留为 --
 
+### 桌面小组件
+- 中号（systemMedium）桌面小组件：四列八个电量圆环，按类型优先级或电量高低排序，显示设备图标、电量百分比与充电闪电；快照随主 App 采集更新，900 秒兜底轮询
+- 右键菜单「小组件设备」：切换设备排序方案、单独隐藏 / 显示某台设备；「刷新小组件」立即重采电量并刷新时间线
+
 ### 其他
 - 内置更新检查：启动后静默比对远端版本，有新版弹窗（立即更新 / 稍后 / 跳过此版本），可一键下载覆盖安装
 - 浅色／深色双主题图标，随系统外观自动切换
@@ -41,7 +45,7 @@ macOS 菜单栏常驻的整机功耗与硬件监控工具：实时功率、充�
 
 ## 从源码构建
 
-工程由 [XcodeGen](https://github.com/yonaskolb/XcodeGen) 生成，单一主 App 目标：
+工程由 [XcodeGen](https://github.com/yonaskolb/XcodeGen) 生成，主 App 目标 + 内嵌 WidgetKit 中号电量小组件扩展：
 
 ```bash
 # 1. 生成 Xcode 工程
@@ -69,7 +73,8 @@ powerbar-github/
 ├── Sources/
 │   ├── PowerBar/        # 主 App：菜单栏、面板、更新检查与安装器、C 探针
 │   ├── App/             # 设备电量采集（HID 外设、libimobiledevice 接入的 Apple 设备）
-│   └── Shared/          # 设备电量模型与本地快照备份
+│   ├── Widget/          # 中号桌面电量小组件（WidgetKit appex）
+│   └── Shared/          # 设备电量模型、共享容器快照与偏好备份
 ├── Resources/           # 图标、双主题 Assets.car、libimobiledevice 工具链
 ├── scripts/             # 局域网 MacBook 电量接收 / 推送脚本与 launchd 配置
 ├── docs/

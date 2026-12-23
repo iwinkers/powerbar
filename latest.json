@@ -1,8 +1,8 @@
 {
-  "version": "1.40.108",
-  "build": 175,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885406583111819.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.108/PowerBar-1.40.108.dmg",
-  "notes": "左键面板网络速率胶囊上移到 CPU/内存之上；接口与设备列表移入右键面板「接口设备」二级侧面板（同端口/能耗/磁盘/网络范式）。",
+  "version": "1.40.109",
+  "build": 176,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885407068707866.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.109/PowerBar-1.40.109.dmg",
+  "notes": "恢复内嵌 WidgetKit 桌面电量小组件（仅中号 systemMedium，不提供小号）；同步恢复小组件设备排序/显隐与刷新菜单、powerbar:// 深链；左键面板与右键榜单改动保持不变。",
   "releasedAt": "2026-12-24"
 }
