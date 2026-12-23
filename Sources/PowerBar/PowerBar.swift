@@ -1920,8 +1920,8 @@ struct TopAppRow: Identifiable {
     let symbol: String?
     let energy: Double
 
-    /// 本地估算的相对能耗分，按用户口径标注 W（代理分，非实测瓦特）
-    var energyText: String { String(format: "%.1f W", energy) }
+    /// 本地估算的相对能耗分（代理分，非实测瓦特），对齐活动监视器「对能耗的影响」只显示数值、不写单位
+    var energyText: String { String(format: "%.1f", energy) }
 }
 
 /// 通用活动榜单行（磁盘/网络）：右侧为已格式化的速率文本
@@ -2774,7 +2774,7 @@ struct PortSidePanelView: View {
     }
 }
 
-/// 能耗前 10 二级面板：表头「对能耗的影响」，图标 → 应用名 → 右侧能耗分（W），口径与端口面板一致
+/// 能耗前 10 二级面板：表头「对能耗的影响」，图标 → 应用名 → 右侧能耗分（相对分值，不写单位），口径与端口面板一致
 struct TopAppSidePanelView: View {
     @ObservedObject var model: PowerModel
 
