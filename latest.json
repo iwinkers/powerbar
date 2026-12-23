@@ -1,8 +1,8 @@
 {
-  "version": "1.40.101",
-  "build": 168,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885398473835612.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.101/PowerBar-1.40.101.dmg",
-  "notes": "新增右键「功耗最高前 10」面板：按应用聚合 CPU 占用排行，附 App 图标与 CPU%，采集与图标解析口径同端口占用。",
+  "version": "1.40.102",
+  "build": 169,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885400316793927.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.102/PowerBar-1.40.102.dmg",
+  "notes": "右键「能耗」面板：按应用聚合本地能耗分（CPU 时间+唤醒+磁盘 IO 按官方 pmenergy 权重加权），附 App 图标与能耗分；顶部端口/能耗两行补回胶囊底；原「功耗最高前 10」更名「能耗」。",
   "releasedAt": "2026-12-24"
 }

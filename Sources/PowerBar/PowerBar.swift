@@ -568,7 +568,7 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    /// CPU 占用最高的前 10 个应用；5 分钟内不重复采集，打开面板时顺带刷新
+    /// 能耗最高的前 10 个应用；5 分钟内不重复采集，打开面板时顺带刷新
     @Published var topApps: [TopAppRow] = []
     private var topAppScanAt: Date?
     private var topAppCollecting = false
@@ -1622,7 +1622,7 @@ struct NetPortRow: Identifiable {
         let port: Int
     }
 
-    /// 解析后的应用身份：名称、图标、兜底符号；供端口占用与功耗榜单复用
+    /// 解析后的应用身份：名称、图标、兜底符号；供端口占用与能耗榜单复用
     struct AppResolved {
         let name: String
         let icon: NSImage?
@@ -1902,45 +1902,55 @@ enum NetPortProbe {
     }
 }
 
-// MARK: - 功耗最高前 10
+// MARK: - 能耗前 10
 
-/// 聚合后的单条功耗榜单：按应用归属，CPU% 作为功耗排序代理指标
+/// 聚合后的单条能耗榜单：按应用归属，按官方 pmenergy 权重本地估算瞬时能耗分（相对指标，非瓦特）
 struct TopAppRow: Identifiable {
     let id: String
     let name: String
     let icon: NSImage?
     let symbol: String?
-    let cpuPct: Double
+    let energy: Double
 
-    var cpuText: String { String(format: "%.0f%%", cpuPct) }
+    var energyText: String { String(format: "%.1f", energy) }
 }
 
 enum TopAppProbe {
-    /// 两次采样间隔（秒），用 CPU 时间差值估算瞬时 CPU%
+    /// 两次采样间隔（秒），用进程计数器差值估算瞬时能耗
     private static let interval = 2.0
 
-    /// 列出本机 CPU 占用最高的前 10 个应用；无需 root，读不到的系统进程不显示
+    /// 官方 pmenergy 权重（/usr/share/pmenergy/default.plist）
+    private static let kcpuTime = 1.0
+    private static let kcpuWakeups = 0.0002
+    private static let kdiskRead = 4.5e-10
+    private static let kdiskWrite = 2.4e-10
+
+    /// 列出本机能耗最高的前 10 个应用；无需 root，读不到的系统进程不显示
     static func scan() -> [TopAppRow] {
         let proc = NetPortProbe.processMap()
-        let first = cpuTimeMap()
+        let first = rusageMap()
         Thread.sleep(forTimeInterval: interval)
-        let second = cpuTimeMap()
+        let second = rusageMap()
 
         var appByPid: [Int32: NSRunningApplication] = [:]
         for app in NSWorkspace.shared.runningApplications {
             appByPid[app.processIdentifier] = app
         }
 
-        var groups: [String: (name: String, icon: NSImage?, symbol: String?, pct: Double)] = [:]
+        let tickToSec = machTickToSecond()
+        var groups: [String: (name: String, icon: NSImage?, symbol: String?, score: Double)] = [:]
         var order: [String] = []
-        for (pid, secB) in second {
-            guard let secA = first[pid] else { continue }
-            let delta = secB - secA
-            guard delta > 0.001 else { continue }
-            let pct = delta / interval * 100.0
+        for (pid, b) in second {
+            guard let a = first[pid] else { continue }
+            let dCpu = Double(b.cpuTicks &- a.cpuTicks) * tickToSec
+            let dWake = Double(b.wakeups &- a.wakeups)
+            let dRead = Double(b.diskRead &- a.diskRead)
+            let dWrite = Double(b.diskWrite &- a.diskWrite)
+            // 本地能耗分：CPU 时间 + 唤醒次数 + 磁盘 IO 字节，按官方权重加权，再换算成 AM 量级的相对分值
+            let score = (dCpu * kcpuTime + dWake * kcpuWakeups + dRead * kdiskRead + dWrite * kdiskWrite) * 100.0 / interval
+            guard score > 0.01 else { continue }
             let info = proc[pid]
-            let comm = info?.commName ?? ""
-            let r = NetPortRow.resolve(process: comm, pid: pid, ppid: info?.ppid ?? 1,
+            let r = NetPortRow.resolve(process: info?.commName ?? "", pid: pid, ppid: info?.ppid ?? 1,
                                        execPath: info?.execPath ?? "", args: info?.args ?? "",
                                        appByPid: appByPid, proc: proc)
             let key = "\(r.name)|\(r.symbol ?? "")"
@@ -1948,43 +1958,58 @@ enum TopAppProbe {
                 groups[key] = (r.name, r.icon, r.symbol, 0)
                 order.append(key)
             }
-            groups[key]!.pct += pct
+            groups[key]!.score += score
             if groups[key]!.icon == nil, let ic = r.icon {
                 groups[key]!.icon = ic
             }
         }
 
         let rows = order.map { groups[$0]! }
-            .sorted { $0.pct > $1.pct }
+            .sorted { $0.score > $1.score }
             .prefix(10)
             .enumerated()
             .map { TopAppRow(id: "\($0.offset)", name: $0.element.name,
                              icon: $0.element.icon, symbol: $0.element.symbol,
-                             cpuPct: $0.element.pct) }
+                             energy: $0.element.score) }
         return Array(rows)
     }
 
-    private static func cpuTimeMap() -> [Int: Double] {
-        let text = NetPortProbe.run("/bin/ps", ["-axo", "pid=,time=,comm=,command="])
-        var map: [Int: Double] = [:]
-        for line in text.split(separator: "\n") {
-            let tokens = String(line).split(separator: " ", omittingEmptySubsequences: true)
-            guard tokens.count >= 2, let pid = Int(tokens[0]) else { continue }
-            map[pid] = parseCpuSeconds(String(tokens[1]))
+    private static func machTickToSecond() -> Double {
+        var tb = mach_timebase_info(numer: 0, denom: 0)
+        mach_timebase_info(&tb)
+        return Double(tb.numer) / Double(tb.denom) / 1_000_000_000.0
+    }
+
+    private static func rusageMap() -> [Int: RusageSample] {
+        let count = proc_listallpids(nil, 0)
+        var pids = [Int32](repeating: 0, count: Int(count))
+        _ = proc_listallpids(&pids, Int32(MemoryLayout<Int32>.size) * Int32(pids.count))
+        var map: [Int: RusageSample] = [:]
+        for pid in pids {
+            guard let s = rusage(pid) else { continue }
+            map[Int(pid)] = s
         }
         return map
     }
 
-    /// ps time 形如 `0:00.00` / `1:02.34` / `1:02:03`，换算为累计 CPU 秒数
-    private static func parseCpuSeconds(_ s: String) -> Double {
-        let parts = s.split(separator: ":")
-        guard !parts.isEmpty else { return 0 }
-        var total = 0.0
-        for (idx, p) in parts.enumerated() {
-            let v = Double(p.replacingOccurrences(of: ",", with: ".")) ?? 0
-            total += v * pow(60.0, Double(parts.count - 1 - idx))
+    private static func rusage(_ pid: Int32) -> RusageSample? {
+        var buf = Data(count: MemoryLayout<rusage_info_v4>.size)
+        let rc = buf.withUnsafeMutableBytes { bp in
+            proc_pid_rusage(pid, 4, bp.baseAddress!.assumingMemoryBound(to: Optional<UnsafeMutableRawPointer>.self))
         }
-        return total
+        guard rc == 0 else { return nil }
+        let r = buf.withUnsafeBytes { $0.load(as: rusage_info_v4.self) }
+        return RusageSample(cpuTicks: r.ri_user_time + r.ri_system_time,
+                            wakeups: r.ri_interrupt_wkups + r.ri_pkg_idle_wkups,
+                            diskRead: r.ri_diskio_bytesread,
+                            diskWrite: r.ri_diskio_byteswritten)
+    }
+
+    private struct RusageSample {
+        var cpuTicks: UInt64
+        var wakeups: UInt64
+        var diskRead: UInt64
+        var diskWrite: UInt64
     }
 }
 
@@ -2373,9 +2398,9 @@ struct MenuPanelView: View {
     let onShowPorts: () -> Void
     /// 注册锚点视图，供二级面板定位
     let onPortAnchor: (NSView) -> Void
-    /// 点击「功耗最高前 10」：在该行右侧弹出二级面板
+    /// 点击「能耗」：在该行右侧弹出二级面板
     let onShowTopApps: () -> Void
-    /// 注册功耗榜单锚点视图，供二级面板定位
+    /// 注册能耗榜单锚点视图，供二级面板定位
     let onTopAppsAnchor: (NSView) -> Void
     /// 手动刷新小组件：重采电量并刷新时间线
     let onRefreshWidget: () -> Void
@@ -2398,23 +2423,29 @@ struct MenuPanelView: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(minWidth: 150)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onPortAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
 
-            // 功耗最高前 10：点击后在右侧弹出二级面板，口径与端口占用一致
+            // 能耗：点击后在右侧弹出二级面板，口径与端口占用一致
             Button {
                 onShowTopApps()
             } label: {
                 HStack {
-                    Text("功耗最高前 10")
+                    Text("能耗")
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
                 .frame(minWidth: 150)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onTopAppsAnchor))
             }
             .buttonStyle(.plain)
@@ -2607,14 +2638,14 @@ struct PortSidePanelView: View {
     }
 }
 
-/// 功耗最高前 10 二级面板：图标 → 应用名 → 右侧 CPU%，口径与端口面板一致
+/// 能耗前 10 二级面板：图标 → 应用名 → 右侧能耗分，口径与端口面板一致
 struct TopAppSidePanelView: View {
     @ObservedObject var model: PowerModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.topApps.isEmpty {
-                Text("正在统计 CPU 占用…")
+                Text("正在统计能耗…")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
@@ -2625,7 +2656,7 @@ struct TopAppSidePanelView: View {
                             .font(.system(size: 12.5, design: .rounded))
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        Text(row.cpuText)
+                        Text(row.energyText)
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -3336,7 +3367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         portHost.view.layoutSubtreeIfNeeded()
         portPopover.contentSize = portHost.view.fittingSize
 
-        // 功耗最高前 10 二级面板：从对应菜单行右侧滑出
+        // 能耗二级面板：从对应菜单行右侧滑出
         powerPopover = NSPopover()
         powerPopover.behavior = .transient
         powerHost = NSHostingController(rootView: makeTopPanel())
@@ -3874,7 +3905,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TopAppSidePanelView(model: model)
     }
 
-    /// 功耗最高前 10 二级面板：锚定在对应菜单行右侧，再次点击收起
+    /// 能耗二级面板：锚定在对应菜单行右侧，再次点击收起
     private func togglePowerSide() {
         if powerPopover.isShown {
             powerPopover.performClose(nil)
@@ -3926,7 +3957,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if powerPopover.isShown { powerPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
-        // 打开右键面板时强制刷新端口占用与功耗榜单，供二级面板展示最新聚合结果
+        // 打开右键面板时强制刷新端口占用与能耗榜单，供二级面板展示最新聚合结果
         model.refreshNetPortsIfNeeded(force: true)
         model.refreshTopAppsIfNeeded(force: true)
         menuHost.rootView = makeMenuPanel()
