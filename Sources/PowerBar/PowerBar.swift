@@ -1478,14 +1478,17 @@ enum PortProbe {
         return items
     }
 
-    /// 从 spdisplays_resolution（如 "1920 x 1080 @ 60.00Hz"）提取刷新率整数值
+    /// 从分辨率串（如 "1920 x 1080 @ 60.00Hz"）提取刷新率整数值
+    /// 注：`@` 后带前导空格，不能用 prefix(while:)（会被空格卡在空前缀），改为 filter 抽取数字与小数点
     private static func refreshRate(_ display: [String: Any]) -> Int? {
-        guard let res = display["spdisplays_resolution"] as? String,
-              let at = res.range(of: "@") else { return nil }
-        let tail = res[at.upperBound...]
-        let digits = tail.prefix(while: { $0.isNumber || $0 == "." })
-        guard let value = Double(digits) else { return nil }
-        return Int(value.rounded())
+        let candidates = [display["spdisplays_resolution"], display["_spdisplays_resolution"]]
+        for case let res as String in candidates {
+            guard let at = res.range(of: "@") else { continue }
+            let digits = String(res[at.upperBound...].filter { $0.isNumber || $0 == "." })
+            guard let value = Double(digits) else { continue }
+            return Int(value.rounded())
+        }
+        return nil
     }
 
     private static func run(_ path: String, _ args: [String]) -> String {

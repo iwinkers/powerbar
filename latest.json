@@ -1,8 +1,8 @@
 {
-  "version": "1.40.111",
-  "build": 178,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885408608712713.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.111/PowerBar-1.40.111.dmg",
-  "notes": "接口与设备面板：详情文字改为可两行换行、不再被右侧省略号截断；显示器补刷新率，有线网口补本机 IPv4，USB 设备补厂商名。",
+  "version": "1.40.112",
+  "build": 179,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885409098758235.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.112/PowerBar-1.40.112.dmg",
+  "notes": "修复接口与设备面板显示器刷新率取不到：分辨率串在 @ 后带前导空格，前缀截取被空格卡住导致刷新率为空；改为过滤提取数字与小数点，并补下划线键回退。",
   "releasedAt": "2026-12-24"
 }
