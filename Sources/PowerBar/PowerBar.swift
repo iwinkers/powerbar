@@ -568,6 +568,26 @@ final class PowerModel: ObservableObject {
         }
     }
 
+    /// CPU 占用最高的前 10 个应用；5 分钟内不重复采集，打开面板时顺带刷新
+    @Published var topApps: [TopAppRow] = []
+    private var topAppScanAt: Date?
+    private var topAppCollecting = false
+
+    func refreshTopAppsIfNeeded(force: Bool = false) {
+        if !force, let t = topAppScanAt, Date().timeIntervalSince(t) < 300 { return }
+        if !force, topAppCollecting { return }
+        topAppScanAt = Date()
+        topAppCollecting = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let rows = TopAppProbe.scan()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.topApps = rows
+                self.topAppCollecting = false
+            }
+        }
+    }
+
     private var netTimer: Timer?
     var onTick: ((Double) -> Void)?
     var interval: TimeInterval = 10.0 {
@@ -700,6 +720,7 @@ final class PowerModel: ObservableObject {
         startBatteryTimer()
         refreshPortsIfNeeded()
         refreshNetPortsIfNeeded()
+        refreshTopAppsIfNeeded()
         // 恢复上次快照：App 被系统空闲回收后重新启动，先沿用旧设备，避免离线 Apple 设备被清空
         if let snap = SharedStore.load() { devices = snap.devices }
         refreshDevices()
@@ -1601,7 +1622,8 @@ struct NetPortRow: Identifiable {
         let port: Int
     }
 
-    private struct AppResolved {
+    /// 解析后的应用身份：名称、图标、兜底符号；供端口占用与功耗榜单复用
+    struct AppResolved {
         let name: String
         let icon: NSImage?
         let symbol: String?
@@ -1615,7 +1637,9 @@ struct NetPortRow: Identifiable {
 
         var resolved: [Resolved] = []
         for it in items {
-            let r = resolve(item: it, appByPid: appByPid, proc: proc)
+            let r = resolve(process: it.process, pid: it.pid, ppid: it.ppid,
+                            execPath: it.execPath, args: it.args,
+                            appByPid: appByPid, proc: proc)
             resolved.append(Resolved(name: r.name, icon: r.icon, symbol: r.symbol, port: it.port))
         }
 
@@ -1641,28 +1665,28 @@ struct NetPortRow: Identifiable {
         }
     }
 
-    private static func resolve(item: NetPortItem,
-                               appByPid: [Int32: NSRunningApplication],
-                               proc: [Int: NetPortProbe.ProcInfo]) -> AppResolved {
+    static func resolve(process: String, pid: Int, ppid: Int, execPath: String, args: String,
+                        appByPid: [Int32: NSRunningApplication],
+                        proc: [Int: NetPortProbe.ProcInfo]) -> AppResolved {
         // 0. 自家 Python 电量服务：优先识别，避免被 Python 框架所在的 Xcode.app 抢走图标，统一用小电表自身图标
-        let selfScript = item.args.contains("remote_battery_server.py")
-            || item.execPath.contains("remote_battery_server.py")
-            || (item.args.contains("/PowerBar/") && item.args.hasSuffix(".py"))
+        let selfScript = args.contains("remote_battery_server.py")
+            || execPath.contains("remote_battery_server.py")
+            || (args.contains("/PowerBar/") && args.hasSuffix(".py"))
         if selfScript {
             let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String
                 ?? Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "小电表"
             return AppResolved(name: name, icon: NSApplication.shared.applicationIconImage, symbol: nil)
         }
         // 1. 直接命中 GUI 应用
-        if let app = appByPid[Int32(item.pid)], !isSystemAppPath(app.bundleURL?.path ?? "") {
-            return AppResolved(name: app.localizedName ?? item.process,
+        if let app = appByPid[Int32(pid)], !isSystemAppPath(app.bundleURL?.path ?? "") {
+            return AppResolved(name: app.localizedName ?? process,
                                icon: appIcon(fallback: app), symbol: nil)
         }
         // 2. 辅助进程：逐级向上追溯父进程链，找到归属的用户 .app 后继承其主程序图标（helper / 内嵌 bundle / .appex 插件均归到最外层主 App）
-        var cursor = item.pid
+        var cursor = pid
         for _ in 0..<16 {
             if let app = appByPid[Int32(cursor)], !isSystemAppPath(app.bundleURL?.path ?? "") {
-                return AppResolved(name: app.localizedName ?? item.process,
+                return AppResolved(name: app.localizedName ?? process,
                                    icon: appIcon(fallback: app), symbol: nil)
             }
             let info = proc[cursor]
@@ -1670,24 +1694,24 @@ struct NetPortRow: Identifiable {
                let bundle = outermostAppBundle(in: text),
                !isSystemAppPath(bundle) {
                 let img = NSWorkspace.shared.icon(forFile: bundle)
-                return AppResolved(name: bundleDisplayName(bundle) ?? item.process,
+                return AppResolved(name: bundleDisplayName(bundle) ?? process,
                                    icon: img, symbol: nil)
             }
             guard let info = info, info.ppid != cursor, info.ppid > 1 else { break }
             cursor = info.ppid
         }
         // 2b. 沙箱化网络扩展/后台进程：ps 暴露不出可执行路径，仅留下 bundle id（如 io.tailscale.ipn），按 id 反查归属 App
-        if let bid = bundleIdCandidate(args: item.args, process: item.process),
+        if let bid = bundleIdCandidate(args: args, process: process),
            let matched = appForBundleId(bid), !isSystemAppPath(matched.url.path) {
             let img = NSWorkspace.shared.icon(forFile: matched.url.path)
             return AppResolved(name: matched.name, icon: img, symbol: nil)
         }
         // 3. 系统守护进程（launchd 领养或位于系统目录）：通用齿轮符号
-        if let info = proc[item.pid], isSystemDaemon(ppid: info.ppid, execPath: info.execPath) {
-            return AppResolved(name: item.process, icon: nil, symbol: "gearshape")
+        if isSystemDaemon(ppid: ppid, execPath: execPath) {
+            return AppResolved(name: process, icon: nil, symbol: "gearshape")
         }
         // 4. 其余未知进程：问号兜底
-        return AppResolved(name: item.process, icon: nil, symbol: "questionmark")
+        return AppResolved(name: process, icon: nil, symbol: "questionmark")
     }
 
     /// 注册 App 图标为空时，按 bundleURL 回取一次图标，避免落到问号兜底
@@ -1852,7 +1876,7 @@ enum NetPortProbe {
         return (pid, ProcInfo(ppid: ppid, commName: comm, execPath: execPath, args: command))
     }
 
-    private static func run(_ path: String, _ args: [String]) -> String {
+    static func run(_ path: String, _ args: [String]) -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
@@ -1875,6 +1899,92 @@ enum NetPortProbe {
         let data = outPipe.fileHandleForReading.readDataToEndOfFile()
         // UTF-8 容错解码：comm 列被截断成不完整多字节字符时（如中文 .app 名），整段不至于解码失败变空；非法字节替换为 �，其余进程行照常解析
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+// MARK: - 功耗最高前 10
+
+/// 聚合后的单条功耗榜单：按应用归属，CPU% 作为功耗排序代理指标
+struct TopAppRow: Identifiable {
+    let id: String
+    let name: String
+    let icon: NSImage?
+    let symbol: String?
+    let cpuPct: Double
+
+    var cpuText: String { String(format: "%.0f%%", cpuPct) }
+}
+
+enum TopAppProbe {
+    /// 两次采样间隔（秒），用 CPU 时间差值估算瞬时 CPU%
+    private static let interval = 2.0
+
+    /// 列出本机 CPU 占用最高的前 10 个应用；无需 root，读不到的系统进程不显示
+    static func scan() -> [TopAppRow] {
+        let proc = NetPortProbe.processMap()
+        let first = cpuTimeMap()
+        Thread.sleep(forTimeInterval: interval)
+        let second = cpuTimeMap()
+
+        var appByPid: [Int32: NSRunningApplication] = [:]
+        for app in NSWorkspace.shared.runningApplications {
+            appByPid[app.processIdentifier] = app
+        }
+
+        var groups: [String: (name: String, icon: NSImage?, symbol: String?, pct: Double)] = [:]
+        var order: [String] = []
+        for (pid, secB) in second {
+            guard let secA = first[pid] else { continue }
+            let delta = secB - secA
+            guard delta > 0.001 else { continue }
+            let pct = delta / interval * 100.0
+            let info = proc[pid]
+            let comm = info?.commName ?? ""
+            let r = NetPortRow.resolve(process: comm, pid: pid, ppid: info?.ppid ?? 1,
+                                       execPath: info?.execPath ?? "", args: info?.args ?? "",
+                                       appByPid: appByPid, proc: proc)
+            let key = "\(r.name)|\(r.symbol ?? "")"
+            if groups[key] == nil {
+                groups[key] = (r.name, r.icon, r.symbol, 0)
+                order.append(key)
+            }
+            groups[key]!.pct += pct
+            if groups[key]!.icon == nil, let ic = r.icon {
+                groups[key]!.icon = ic
+            }
+        }
+
+        let rows = order.map { groups[$0]! }
+            .sorted { $0.pct > $1.pct }
+            .prefix(10)
+            .enumerated()
+            .map { TopAppRow(id: "\($0.offset)", name: $0.element.name,
+                             icon: $0.element.icon, symbol: $0.element.symbol,
+                             cpuPct: $0.element.pct) }
+        return Array(rows)
+    }
+
+    private static func cpuTimeMap() -> [Int: Double] {
+        let text = NetPortProbe.run("/bin/ps", ["-axo", "pid=,time=,comm=,command="])
+        var map: [Int: Double] = [:]
+        for line in text.split(separator: "\n") {
+            let tokens = String(line).split(separator: " ", omittingEmptySubsequences: true)
+            guard tokens.count >= 2, let pid = Int(tokens[0]) else { continue }
+            map[pid] = parseCpuSeconds(String(tokens[1]))
+        }
+        return map
+    }
+
+    /// ps time 形如 `0:00.00` / `1:02.34` / `1:02:03`，换算为累计 CPU 秒数
+    private static func parseCpuSeconds(_ s: String) -> Double {
+        let parts = s.split(separator: ":")
+        guard !parts.isEmpty else { return 0 }
+        var total = 0.0
+        for (idx, p) in parts.enumerated() {
+            let v = Double(p.replacingOccurrences(of: ",", with: ".")) ?? 0
+            total += v * pow(60.0, Double(parts.count - 1 - idx))
+        }
+        return total
     }
 }
 
@@ -2263,6 +2373,10 @@ struct MenuPanelView: View {
     let onShowPorts: () -> Void
     /// 注册锚点视图，供二级面板定位
     let onPortAnchor: (NSView) -> Void
+    /// 点击「功耗最高前 10」：在该行右侧弹出二级面板
+    let onShowTopApps: () -> Void
+    /// 注册功耗榜单锚点视图，供二级面板定位
+    let onTopAppsAnchor: (NSView) -> Void
     /// 手动刷新小组件：重采电量并刷新时间线
     let onRefreshWidget: () -> Void
     /// 切换某台设备在小组件中的显示/隐藏
@@ -2285,6 +2399,23 @@ struct MenuPanelView: View {
                 }
                 .frame(minWidth: 150)
                 .background(AnchorView(onAppear: onPortAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 功耗最高前 10：点击后在右侧弹出二级面板，口径与端口占用一致
+            Button {
+                onShowTopApps()
+            } label: {
+                HStack {
+                    Text("功耗最高前 10")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 150)
+                .background(AnchorView(onAppear: onTopAppsAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -2447,6 +2578,57 @@ struct PortSidePanelView: View {
                             .lineLimit(1)
                         Spacer(minLength: 8)
                         PortFlow(ports: row.ports)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 330)
+        .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+
+    @ViewBuilder
+    private func appIcon(_ icon: NSImage?, symbol: String?) -> some View {
+        if let icon {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 22, height: 22)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        } else {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.secondary.opacity(0.22))
+                .frame(width: 22, height: 22)
+                .overlay(
+                    Image(systemName: symbol ?? "questionmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                )
+        }
+    }
+}
+
+/// 功耗最高前 10 二级面板：图标 → 应用名 → 右侧 CPU%，口径与端口面板一致
+struct TopAppSidePanelView: View {
+    @ObservedObject var model: PowerModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if model.topApps.isEmpty {
+                Text("正在统计 CPU 占用…")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(model.topApps) { row in
+                    HStack(alignment: .center, spacing: 9) {
+                        appIcon(row.icon, symbol: row.symbol)
+                        Text(row.name)
+                            .font(.system(size: 12.5, design: .rounded))
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(row.cpuText)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                 }
             }
@@ -3097,6 +3279,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var portPopover: NSPopover!
     private var portHost: NSHostingController<PortSidePanelView>!
     private var portAnchor: NSView?
+    private var powerPopover: NSPopover!
+    private var powerHost: NSHostingController<TopAppSidePanelView>!
+    private var powerAnchor: NSView?
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
     private var appearanceObservation: NSKeyValueObservation?
@@ -3150,6 +3335,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         portPopover.contentViewController = portHost
         portHost.view.layoutSubtreeIfNeeded()
         portPopover.contentSize = portHost.view.fittingSize
+
+        // 功耗最高前 10 二级面板：从对应菜单行右侧滑出
+        powerPopover = NSPopover()
+        powerPopover.behavior = .transient
+        powerHost = NSHostingController(rootView: makeTopPanel())
+        powerPopover.contentViewController = powerHost
+        powerHost.view.layoutSubtreeIfNeeded()
+        powerPopover.contentSize = powerHost.view.fittingSize
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -3619,6 +3812,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             if menuPopover.isShown { menuPopover.performClose(nil) }
             if portPopover.isShown { portPopover.performClose(nil) }
+            if powerPopover.isShown { powerPopover.performClose(nil) }
             host.view.layoutSubtreeIfNeeded()
             model.refreshPortsIfNeeded()
             model.refreshNetPortsIfNeeded()
@@ -3664,6 +3858,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onResize: { [weak self] in self?.refitMenu() },
             onShowPorts: { [weak self] in self?.togglePortSide() },
             onPortAnchor: { [weak self] view in self?.portAnchor = view },
+            onShowTopApps: { [weak self] in self?.togglePowerSide() },
+            onTopAppsAnchor: { [weak self] view in self?.powerAnchor = view },
             onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
             onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
             onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) }
@@ -3674,12 +3870,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PortSidePanelView(model: model)
     }
 
+    private func makeTopPanel() -> TopAppSidePanelView {
+        TopAppSidePanelView(model: model)
+    }
+
+    /// 功耗最高前 10 二级面板：锚定在对应菜单行右侧，再次点击收起
+    private func togglePowerSide() {
+        if powerPopover.isShown {
+            powerPopover.performClose(nil)
+            return
+        }
+        if portPopover.isShown { portPopover.performClose(nil) }
+        guard let anchor = powerAnchor else { return }
+        model.refreshTopAppsIfNeeded(force: true)
+        powerHost.rootView = makeTopPanel()
+        powerHost.view.layoutSubtreeIfNeeded()
+        powerPopover.contentSize = powerHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        powerPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
     /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
     private func togglePortSide() {
         if portPopover.isShown {
             portPopover.performClose(nil)
             return
         }
+        if powerPopover.isShown { powerPopover.performClose(nil) }
         guard let anchor = portAnchor else { return }
         model.refreshNetPortsIfNeeded(force: true)
         portHost.rootView = makePortPanel()
@@ -3704,10 +3923,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 主面板与右键玻璃面板互斥，不同时叠着
         if popover.isShown { popover.performClose(nil) }
         if portPopover.isShown { portPopover.performClose(nil) }
+        if powerPopover.isShown { powerPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
-        // 打开右键面板时强制刷新端口占用，供「端口占用」子菜单展示最新聚合结果
+        // 打开右键面板时强制刷新端口占用与功耗榜单，供二级面板展示最新聚合结果
         model.refreshNetPortsIfNeeded(force: true)
+        model.refreshTopAppsIfNeeded(force: true)
         menuHost.rootView = makeMenuPanel()
         menuHost.view.layoutSubtreeIfNeeded()
         menuPopover.contentSize = menuHost.view.fittingSize
