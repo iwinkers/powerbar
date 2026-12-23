@@ -1,8 +1,8 @@
 {
-  "version": "1.40.98",
-  "build": 165,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885392072679466.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.98/PowerBar-1.40.98.dmg",
-  "notes": "修复充电到 90%、电量低于 10% 提醒在同一会话内反复推送：每台设备各只提醒一次，标记保留到电量回落 80% 以下或回升 15% 以上才重新武装，不再因某一轮没读到充电态而误清。",
+  "version": "1.40.99",
+  "build": 166,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885392375512139.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.99/PowerBar-1.40.99.dmg",
+  "notes": "历史用电自 2026 年 12 月起统计：本月累计与历史汇总只计入 2026-12 及以后，启动时清除更早月份的旧电量记录。",
   "releasedAt": "2026-12-24"
 }

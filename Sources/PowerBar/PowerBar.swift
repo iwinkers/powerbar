@@ -688,6 +688,7 @@ final class PowerModel: ObservableObject {
         requestNotificationAuthorization()
         persistWidgetPrefs()
         loadTodayEnergy()
+        purgePreCutoffEnergy()
         refreshSource()
         refreshDisks()
         refreshSystemStats()
@@ -1052,14 +1053,34 @@ final class PowerModel: ObservableObject {
 
     // MARK: 今日电量持久化
 
+    /// 历史用电统计起始月份（yyyy-MM），早于该月的记录不参与本月累计与历史汇总
+    private static let energyStartMonth = "2026-12"
+
     private var energyKey: String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         return "energy." + f.string(from: Date())
     }
 
+    private static func energyMonth(of key: String) -> String {
+        String(key.replacingOccurrences(of: "energy.", with: "").prefix(7))
+    }
+
+    private static func isWithinEnergyRange(_ key: String) -> Bool {
+        energyMonth(of: key) >= energyStartMonth
+    }
+
     private func loadTodayEnergy() {
         todayWh = defaults.double(forKey: energyKey)
+    }
+
+    /// 清除早于统计起始月份的历史电量记录，避免旧月份进入历史用电汇总
+    private func purgePreCutoffEnergy() {
+        for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix("energy.") {
+            if !Self.isWithinEnergyRange(key) {
+                defaults.removeObject(forKey: key)
+            }
+        }
     }
 
     private func saveTodayEnergy() {
@@ -1075,13 +1096,13 @@ final class PowerModel: ObservableObject {
 
     var todayWhText: String { Self.whText(todayWh) }
 
-    /// 本月累计：把 energy.yyyy-MM-dd 里属于当前月份的记录加起来
+    /// 本月累计：把 energy.yyyy-MM-dd 里属于当前月份、且不早于统计起始月份的记录加起来
     var monthWh: Double {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM"
         let prefix = "energy." + f.string(from: Date())
         var sum = 0.0
-        for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+        for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) && Self.isWithinEnergyRange(key) {
             sum += defaults.double(forKey: key)
         }
         return sum
@@ -1089,12 +1110,12 @@ final class PowerModel: ObservableObject {
 
     var monthWhText: String { Self.whText(monthWh) }
 
-    /// 历史用电：按月份汇总，最近的在前
+    /// 历史用电：按月份汇总（仅统计起始月份及以后），最近的在前
     func energyHistory(limit: Int = 6) -> [(month: String, wh: Double)] {
         var byMonth: [String: Double] = [:]
         for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix("energy.") {
             let date = key.replacingOccurrences(of: "energy.", with: "")
-            guard date.count == 10 else { continue }
+            guard date.count == 10, Self.isWithinEnergyRange(key) else { continue }
             let month = String(date.prefix(7))
             byMonth[month, default: 0] += defaults.double(forKey: key)
         }
