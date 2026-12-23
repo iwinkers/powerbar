@@ -1291,12 +1291,14 @@ enum PortProbe {
         let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
 
         var products: [String] = []
+        var vendors: [String: String] = [:]
         var speeds: [String: Int] = [:]
         for block in text.components(separatedBy: "+-o ").dropFirst() {
             let name = block.split(separator: "@").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
             if name.isEmpty || name == "Root" { continue }
             if !products.contains(name) {
                 products.append(name)
+                vendors[name] = usbVendor(block)
                 speeds[name] = usbLinkSpeed(block)
             }
         }
@@ -1314,10 +1316,15 @@ enum PortProbe {
         }
         return order.map { label in
             let names = grouped[label] ?? []
-            let detail = names.count > 1 ? names.joined(separator: "、") : names[0]
+            let named = names.map { name -> String in
+                let vendor = vendors[name] ?? ""
+                if vendor.isEmpty || vendor == "Apple" { return name }
+                return vendor + " \u{00B7} " + name
+            }
+            let detail = named.count > 1 ? named.joined(separator: "、") : named[0]
             var detailText = detail
             if label == "移动硬盘盒", !externalDisks.isEmpty {
-                detailText = detail + " \u{00B7} " + externalDisks.joined(separator: "、")
+                detailText = detailText + " \u{00B7} " + externalDisks.joined(separator: "、")
             }
             let groupSpeeds = names.compactMap { speeds[$0] }
             if let maxSpeed = groupSpeeds.max(), maxSpeed > 0 {
@@ -1339,6 +1346,18 @@ enum PortProbe {
             return PortItem(icon: icon, title: label,
                             detail: detailText, active: true)
         }
+    }
+
+    /// 从 ioreg 块解析 USB Vendor Name（厂商名），取不到返回空串
+    private static func usbVendor(_ block: String) -> String {
+        guard let range = block.range(of: "\"USB Vendor Name\" = ") else { return "" }
+        let tail = block[range.upperBound...].split(separator: "\n").first.map(String.init) ?? ""
+        var s = tail.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("\"") {
+            s = String(s.dropFirst())
+            if let end = s.firstIndex(of: "\"") { s = String(s.prefix(upTo: end)) }
+        }
+        return s.trimmingCharacters(in: .whitespaces)
     }
 
     /// 从 ioreg 块解析 UsbLinkSpeed（bps），取不到返回 0
@@ -1447,12 +1466,26 @@ enum PortProbe {
             for display in gpu["spdisplays_ndrvs"] as? [[String: Any]] ?? [] {
                 guard display["spdisplays_online"] as? String == "spdisplays_yes",
                       let name = display["_name"] as? String else { continue }
-                let pixels = display["_spdisplays_pixels"] as? String ?? ""
+                var parts: [String] = []
+                if let pixels = display["_spdisplays_pixels"] as? String, !pixels.isEmpty {
+                    parts.append(pixels)
+                }
+                if let hz = refreshRate(display) { parts.append("\(hz) Hz") }
                 items.append(PortItem(icon: "display", title: "显示器 \u{00B7} " + name,
-                                      detail: pixels, active: true))
+                                      detail: parts.joined(separator: " \u{00B7} "), active: true))
             }
         }
         return items
+    }
+
+    /// 从 spdisplays_resolution（如 "1920 x 1080 @ 60.00Hz"）提取刷新率整数值
+    private static func refreshRate(_ display: [String: Any]) -> Int? {
+        guard let res = display["spdisplays_resolution"] as? String,
+              let at = res.range(of: "@") else { return nil }
+        let tail = res[at.upperBound...]
+        let digits = tail.prefix(while: { $0.isNumber || $0 == "." })
+        guard let value = Double(digits) else { return nil }
+        return Int(value.rounded())
     }
 
     private static func run(_ path: String, _ args: [String]) -> String {
@@ -1522,8 +1555,9 @@ enum PortProbe {
             var parts: [String] = ["已连接"]
             if let peer = peerName(gateway: route.gateway) { parts.append(peer) }
             if let speed = mediaSpeed(route.iface) { parts.append(speed) }
+            if let ip = ifaceIP(route.iface) { parts.append(ip) }
             return PortItem(icon: "cable.connector", title: "有线网口",
-                            detail: parts.joined(separator: " · "), active: true)
+                            detail: parts.joined(separator: " \u{00B7} "), active: true)
         }
 
         return nil
@@ -1531,6 +1565,18 @@ enum PortProbe {
 
     private static func ifaceActive(_ iface: String) -> Bool {
         run("/sbin/ifconfig", [iface]).contains("status: active")
+    }
+
+    /// 取接口首个 IPv4 地址，取不到返回 nil
+    private static func ifaceIP(_ iface: String) -> String? {
+        let text = run("/sbin/ifconfig", [iface])
+        for line in text.components(separatedBy: "\n") {
+            let tokens = line.trimmingCharacters(in: .whitespaces).components(separatedBy: " ")
+            if tokens.first == "inet", tokens.count > 1, tokens[1].contains(".") {
+                return tokens[1]
+            }
+        }
+        return nil
     }
 
     /// 从 ifconfig 的 media 行取链路速率，如 1000baseT
@@ -2962,22 +3008,24 @@ struct DeviceSidePanelView: View {
                 }
                 Divider()
                 ForEach(model.ports) { port in
-                    HStack(spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
                         Image(systemName: port.icon)
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(port.active ? accent : Color.secondary)
                             .frame(width: 20, height: 20)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(port.active ? accent.opacity(isDark ? 0.22 : 0.15) : Color.primary.opacity(0.07)))
-                        Text(port.title)
-                            .font(.system(size: 11, design: .rounded))
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        Text(port.detail)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(port.title)
+                                .font(.system(size: 11, design: .rounded))
+                                .lineLimit(1)
+                            Text(port.detail)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .opacity(port.active ? 1 : 0.62)
                 }
