@@ -1,8 +1,8 @@
 {
-  "version": "1.40.102",
-  "build": 169,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885400316793927.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.102/PowerBar-1.40.102.dmg",
-  "notes": "右键「能耗」面板：按应用聚合本地能耗分（CPU 时间+唤醒+磁盘 IO 按官方 pmenergy 权重加权），附 App 图标与能耗分；顶部端口/能耗两行补回胶囊底；原「功耗最高前 10」更名「能耗」。",
+  "version": "1.40.103",
+  "build": 170,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885400962923548.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.103/PowerBar-1.40.103.dmg",
+  "notes": "右键「能耗」面板顶部加表头「对能耗的影响」，能耗分按用户口径标注 W（本地估算相对分，非实测瓦特）；采集仍按 CPU+唤醒+磁盘 IO 的官方 pmenergy 权重聚合。",
   "releasedAt": "2026-12-24"
 }

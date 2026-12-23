@@ -1912,7 +1912,8 @@ struct TopAppRow: Identifiable {
     let symbol: String?
     let energy: Double
 
-    var energyText: String { String(format: "%.1f", energy) }
+    /// 本地估算的相对能耗分，按用户口径标注 W（代理分，非实测瓦特）
+    var energyText: String { String(format: "%.1f W", energy) }
 }
 
 enum TopAppProbe {
@@ -2638,7 +2639,7 @@ struct PortSidePanelView: View {
     }
 }
 
-/// 能耗前 10 二级面板：图标 → 应用名 → 右侧能耗分，口径与端口面板一致
+/// 能耗前 10 二级面板：表头「对能耗的影响」，图标 → 应用名 → 右侧能耗分（W），口径与端口面板一致
 struct TopAppSidePanelView: View {
     @ObservedObject var model: PowerModel
 
@@ -2649,6 +2650,17 @@ struct TopAppSidePanelView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
+                HStack(alignment: .center, spacing: 9) {
+                    Spacer().frame(width: 22)
+                    Text("App")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text("对能耗的影响")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
                 ForEach(model.topApps) { row in
                     HStack(alignment: .center, spacing: 9) {
                         appIcon(row.icon, symbol: row.symbol)
