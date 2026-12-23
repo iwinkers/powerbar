@@ -1716,10 +1716,10 @@ struct NetPortRow: Identifiable {
         }
         // 3. 系统守护进程（launchd 领养或位于系统目录）：通用齿轮符号
         if isSystemDaemon(ppid: ppid, execPath: execPath) {
-            return AppResolved(name: process, icon: nil, symbol: "gearshape")
+            return AppResolved(name: fallbackBinaryName(process: process, execPath: execPath, args: args), icon: nil, symbol: "gearshape")
         }
         // 4. 其余未知进程：问号兜底
-        return AppResolved(name: process, icon: nil, symbol: "questionmark")
+        return AppResolved(name: fallbackBinaryName(process: process, execPath: execPath, args: args), icon: nil, symbol: "questionmark")
     }
 
     /// 注册 App 图标为空时，按 bundleURL 回取一次图标，避免落到问号兜底
@@ -1807,6 +1807,18 @@ struct NetPortRow: Identifiable {
         if ppid == 1 { return true }
         let systemPrefixes = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/usr/bin/", "/Library/Apple/", "/System/Cryptexes/"]
         return systemPrefixes.contains { execPath.hasPrefix($0) }
+    }
+
+    /// 兜底显示名：优先取命令行完整路径最后一段二进制名（如 rapportd、secd），避免显示 ps comm 截断路径；路径取不到时回退 comm 名
+    private static func fallbackBinaryName(process: String, execPath: String, args: String) -> String {
+        let tokens = [execPath, args.split(separator: " ").first.map(String.init) ?? ""]
+        for tok in tokens {
+            let t = tok.trimmingCharacters(in: .whitespaces)
+            guard t.hasPrefix("/") else { continue }
+            let parts = t.split(separator: "/")
+            if let last = parts.last, !last.isEmpty { return String(last) }
+        }
+        return process.isEmpty ? "未知进程" : process
     }
 }
 

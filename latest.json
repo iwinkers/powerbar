@@ -1,8 +1,8 @@
 {
-  "version": "1.40.105",
-  "build": 172,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885401801318515.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.105/PowerBar-1.40.105.dmg",
-  "notes": "能耗 Top10 面板数值去掉 W 后缀，对齐活动监视器「对能耗的影响」只显示相对数值（本地估算代理分，非实测瓦特）。",
+  "version": "1.40.106",
+  "build": 173,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885405045107783.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.106/PowerBar-1.40.106.dmg",
+  "notes": "端口/能耗/磁盘/网络面板里的系统守护与未知进程，兜底显示名由 ps comm 截断路径改为命令行完整路径最后一段二进制名（如 rapportd、secd），便于识别。",
   "releasedAt": "2026-12-24"
 }
