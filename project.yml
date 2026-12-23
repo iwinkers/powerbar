@@ -24,8 +24,8 @@ targets:
       properties:
         CFBundleDisplayName: 小电表
         CFBundleName: 小电表
-        CFBundleShortVersionString: "1.40.109"
-        CFBundleVersion: "176"
+        CFBundleShortVersionString: "1.40.110"
+        CFBundleVersion: "177"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"
@@ -63,8 +63,8 @@ targets:
       properties:
         CFBundleDisplayName: 设备电量
         CFBundleName: PowerBarWidget
-        CFBundleShortVersionString: "1.40.109"
-        CFBundleVersion: "176"
+        CFBundleShortVersionString: "1.40.110"
+        CFBundleVersion: "177"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

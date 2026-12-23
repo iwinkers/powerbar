@@ -1976,12 +1976,13 @@ enum ActivityProbe {
         // 能耗 + 磁盘 IO（rusage 两次采样差值）
         for (pid, b) in r2 {
             guard let a = r1[pid] else { continue }
-            let dCpu = Double(b.cpuTicks &- a.cpuTicks) * tickToSec
-            let dWake = Double(b.wakeups &- a.wakeups)
-            let dRead = Double(b.diskRead &- a.diskRead)
-            let dWrite = Double(b.diskWrite &- a.diskWrite)
+            let dCpu = Double(delta(b.cpuTicks, a.cpuTicks)) * tickToSec
+            let dWake = Double(delta(b.wakeups, a.wakeups))
+            let dRead = Double(delta(b.diskRead, a.diskRead))
+            let dWrite = Double(delta(b.diskWrite, a.diskWrite))
             let energyScore = (dCpu * kcpuTime + dWake * kcpuWakeups + dRead * kdiskRead + dWrite * kdiskWrite) * 100.0 / interval
-            let diskRate = (dRead + dWrite) / interval
+            var diskRate = (dRead + dWrite) / interval
+            if diskRate > maxBytesPerSec { diskRate = 0 } // 超物理上限视为脏数据，本轮丢弃
             guard energyScore > 0.01 || diskRate > 0 else { continue }
             let g = resolve(pid: Int32(pid), proc: proc, appByPid: appByPid)
             let key = "\(g.name)|\(g.symbol ?? "")"
@@ -1997,8 +1998,10 @@ enum ActivityProbe {
         // 网络活动（nettop 两次采样字节差值）
         for (pid, b) in n2 {
             guard let a = n1[pid] else { continue }
-            let netRate = (Double(b.in &- a.in) + Double(b.out &- a.out)) / interval
-            guard netRate > 0 else { continue }
+            let dIn = Double(delta(b.in, a.in))
+            let dOut = Double(delta(b.out, a.out))
+            let netRate = (dIn + dOut) / interval
+            guard netRate > 0, netRate <= maxBytesPerSec else { continue }
             let g = resolve(pid: pid, proc: proc, appByPid: appByPid)
             let key = "\(g.name)|\(g.symbol ?? "")"
             if groups[key] == nil {
@@ -2048,6 +2051,14 @@ enum ActivityProbe {
         return NetPortRow.resolve(process: info?.commName ?? "", pid: Int(pid),
                                   ppid: info?.ppid ?? 1, execPath: info?.execPath ?? "",
                                   args: info?.args ?? "", appByPid: appByPid, proc: proc)
+    }
+
+    /// 单进程速率物理上限兜底：2 GB/s，超过即判定为两次采样错位/计数器回退等脏数据，本轮丢弃
+    private static let maxBytesPerSec = 2_147_483_648.0
+
+    /// 计数器差值：later < earlier（进程重启 / PID 复用 / 连接重置 / 两次采样命中不同连接导致累计值回退）时按 0，禁止 UInt64 环绕下溢成天文数字
+    private static func delta(_ later: UInt64, _ earlier: UInt64) -> UInt64 {
+        later >= earlier ? later - earlier : 0
     }
 
     /// 字节速率格式化：B/s、KB/s、MB/s
@@ -2748,6 +2759,17 @@ struct PortSidePanelView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
+                HStack(alignment: .center, spacing: 9) {
+                    Spacer().frame(width: 22)
+                    Text("App")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text("端口")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
                 ForEach(rows) { row in
                     HStack(alignment: .center, spacing: 9) {
                         appIcon(row.icon, symbol: row.symbol)
