@@ -568,22 +568,30 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    /// 能耗最高的前 10 个应用；5 分钟内不重复采集，打开面板时顺带刷新
+    /// 能耗/磁盘/网络活动 Top10 榜单；5 分钟内不重复采集，打开面板时顺带刷新
     @Published var topApps: [TopAppRow] = []
-    private var topAppScanAt: Date?
-    private var topAppCollecting = false
+    @Published var diskApps: [ActivityRow] = []
+    @Published var netApps: [ActivityRow] = []
+    private var activityScanAt: Date?
+    private var activityCollecting = false
 
     func refreshTopAppsIfNeeded(force: Bool = false) {
-        if !force, let t = topAppScanAt, Date().timeIntervalSince(t) < 300 { return }
-        if !force, topAppCollecting { return }
-        topAppScanAt = Date()
-        topAppCollecting = true
+        refreshActivityIfNeeded(force: force)
+    }
+
+    func refreshActivityIfNeeded(force: Bool = false) {
+        if !force, let t = activityScanAt, Date().timeIntervalSince(t) < 300 { return }
+        if !force, activityCollecting { return }
+        activityScanAt = Date()
+        activityCollecting = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let rows = TopAppProbe.scan()
+            let (energy, disk, net) = ActivityProbe.scanAll()
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.topApps = rows
-                self.topAppCollecting = false
+                self.topApps = energy
+                self.diskApps = disk
+                self.netApps = net
+                self.activityCollecting = false
             }
         }
     }
@@ -1902,7 +1910,7 @@ enum NetPortProbe {
     }
 }
 
-// MARK: - 能耗前 10
+// MARK: - 活动 Top10（能耗/磁盘/网络）
 
 /// 聚合后的单条能耗榜单：按应用归属，按官方 pmenergy 权重本地估算瞬时能耗分（相对指标，非瓦特）
 struct TopAppRow: Identifiable {
@@ -1916,8 +1924,17 @@ struct TopAppRow: Identifiable {
     var energyText: String { String(format: "%.1f W", energy) }
 }
 
-enum TopAppProbe {
-    /// 两次采样间隔（秒），用进程计数器差值估算瞬时能耗
+/// 通用活动榜单行（磁盘/网络）：右侧为已格式化的速率文本
+struct ActivityRow: Identifiable {
+    let id: String
+    let name: String
+    let icon: NSImage?
+    let symbol: String?
+    let text: String
+}
+
+enum ActivityProbe {
+    /// 两次采样间隔（秒），用进程计数器差值估算瞬时活动
     private static let interval = 2.0
 
     /// 官方 pmenergy 权重（/usr/share/pmenergy/default.plist）
@@ -1926,53 +1943,123 @@ enum TopAppProbe {
     private static let kdiskRead = 4.5e-10
     private static let kdiskWrite = 2.4e-10
 
-    /// 列出本机能耗最高的前 10 个应用；无需 root，读不到的系统进程不显示
-    static func scan() -> [TopAppRow] {
+    /// 一次性采集能耗 / 磁盘 / 网络三个 Top10；无需 root，读不到的系统进程不显示
+    static func scanAll() -> (energy: [TopAppRow], disk: [ActivityRow], net: [ActivityRow]) {
         let proc = NetPortProbe.processMap()
-        let first = rusageMap()
-        Thread.sleep(forTimeInterval: interval)
-        let second = rusageMap()
-
         var appByPid: [Int32: NSRunningApplication] = [:]
         for app in NSWorkspace.shared.runningApplications {
             appByPid[app.processIdentifier] = app
         }
 
+        let r1 = rusageMap()
+        let n1 = nettopMap()
+        Thread.sleep(forTimeInterval: interval)
+        let r2 = rusageMap()
+        let n2 = nettopMap()
         let tickToSec = machTickToSecond()
-        var groups: [String: (name: String, icon: NSImage?, symbol: String?, score: Double)] = [:]
+
+        var groups: [String: Group] = [:]
         var order: [String] = []
-        for (pid, b) in second {
-            guard let a = first[pid] else { continue }
+
+        // 能耗 + 磁盘 IO（rusage 两次采样差值）
+        for (pid, b) in r2 {
+            guard let a = r1[pid] else { continue }
             let dCpu = Double(b.cpuTicks &- a.cpuTicks) * tickToSec
             let dWake = Double(b.wakeups &- a.wakeups)
             let dRead = Double(b.diskRead &- a.diskRead)
             let dWrite = Double(b.diskWrite &- a.diskWrite)
-            // 本地能耗分：CPU 时间 + 唤醒次数 + 磁盘 IO 字节，按官方权重加权，再换算成 AM 量级的相对分值
-            let score = (dCpu * kcpuTime + dWake * kcpuWakeups + dRead * kdiskRead + dWrite * kdiskWrite) * 100.0 / interval
-            guard score > 0.01 else { continue }
-            let info = proc[pid]
-            let r = NetPortRow.resolve(process: info?.commName ?? "", pid: pid, ppid: info?.ppid ?? 1,
-                                       execPath: info?.execPath ?? "", args: info?.args ?? "",
-                                       appByPid: appByPid, proc: proc)
-            let key = "\(r.name)|\(r.symbol ?? "")"
+            let energyScore = (dCpu * kcpuTime + dWake * kcpuWakeups + dRead * kdiskRead + dWrite * kdiskWrite) * 100.0 / interval
+            let diskRate = (dRead + dWrite) / interval
+            guard energyScore > 0.01 || diskRate > 0 else { continue }
+            let g = resolve(pid: Int32(pid), proc: proc, appByPid: appByPid)
+            let key = "\(g.name)|\(g.symbol ?? "")"
             if groups[key] == nil {
-                groups[key] = (r.name, r.icon, r.symbol, 0)
+                groups[key] = Group(name: g.name, icon: g.icon, symbol: g.symbol)
                 order.append(key)
             }
-            groups[key]!.score += score
-            if groups[key]!.icon == nil, let ic = r.icon {
-                groups[key]!.icon = ic
-            }
+            if energyScore > 0.01 { groups[key]!.energy += energyScore }
+            if diskRate > 0 { groups[key]!.disk += diskRate }
+            if groups[key]!.icon == nil, let ic = g.icon { groups[key]!.icon = ic }
         }
 
-        let rows = order.map { groups[$0]! }
-            .sorted { $0.score > $1.score }
+        // 网络活动（nettop 两次采样字节差值）
+        for (pid, b) in n2 {
+            guard let a = n1[pid] else { continue }
+            let netRate = (Double(b.in &- a.in) + Double(b.out &- a.out)) / interval
+            guard netRate > 0 else { continue }
+            let g = resolve(pid: pid, proc: proc, appByPid: appByPid)
+            let key = "\(g.name)|\(g.symbol ?? "")"
+            if groups[key] == nil {
+                groups[key] = Group(name: g.name, icon: g.icon, symbol: g.symbol)
+                order.append(key)
+            }
+            groups[key]!.net += netRate
+            if groups[key]!.icon == nil, let ic = g.icon { groups[key]!.icon = ic }
+        }
+
+        let energy = order.map { groups[$0]! }
+            .sorted { $0.energy > $1.energy }
             .prefix(10)
             .enumerated()
             .map { TopAppRow(id: "\($0.offset)", name: $0.element.name,
                              icon: $0.element.icon, symbol: $0.element.symbol,
-                             energy: $0.element.score) }
-        return Array(rows)
+                             energy: $0.element.energy) }
+        let disk = order.map { groups[$0]! }
+            .sorted { $0.disk > $1.disk }
+            .prefix(10)
+            .enumerated()
+            .map { ActivityRow(id: "\($0.offset)", name: $0.element.name,
+                               icon: $0.element.icon, symbol: $0.element.symbol,
+                               text: byteRateText($0.element.disk)) }
+        let net = order.map { groups[$0]! }
+            .sorted { $0.net > $1.net }
+            .prefix(10)
+            .enumerated()
+            .map { ActivityRow(id: "\($0.offset)", name: $0.element.name,
+                               icon: $0.element.icon, symbol: $0.element.symbol,
+                               text: byteRateText($0.element.net)) }
+        return (Array(energy), Array(disk), Array(net))
+    }
+
+    private struct Group {
+        var name: String
+        var icon: NSImage?
+        var symbol: String?
+        var energy: Double = 0
+        var disk: Double = 0
+        var net: Double = 0
+    }
+
+    private static func resolve(pid: Int32, proc: [Int: NetPortProbe.ProcInfo],
+                                appByPid: [Int32: NSRunningApplication]) -> NetPortRow.AppResolved {
+        let info = proc[Int(pid)]
+        return NetPortRow.resolve(process: info?.commName ?? "", pid: Int(pid),
+                                  ppid: info?.ppid ?? 1, execPath: info?.execPath ?? "",
+                                  args: info?.args ?? "", appByPid: appByPid, proc: proc)
+    }
+
+    /// 字节速率格式化：B/s、KB/s、MB/s
+    private static func byteRateText(_ bytesPerSec: Double) -> String {
+        if bytesPerSec >= 1_048_576 { return String(format: "%.1f MB/s", bytesPerSec / 1_048_576) }
+        if bytesPerSec >= 1_024 { return String(format: "%.1f KB/s", bytesPerSec / 1_024) }
+        return String(format: "%.0f B/s", bytesPerSec)
+    }
+
+    private static func nettopMap() -> [Int32: (in: UInt64, out: UInt64)] {
+        let text = NetPortProbe.run("/usr/bin/nettop",
+                                    ["-P", "-L", "1", "-x", "-j", "bytes_in,bytes_out", "-n"])
+        var map: [Int32: (UInt64, UInt64)] = [:]
+        for line in text.split(separator: "\n") {
+            if line.hasPrefix("time") { continue }
+            let cols = line.split(separator: ",")
+            guard cols.count >= 6 else { continue }
+            let tag = String(cols[1])
+            guard let dot = tag.lastIndex(of: ".") else { continue }
+            let pidText = tag[tag.index(after: dot)...]
+            guard let pid = Int32(pidText), let bin = UInt64(cols[4]), let bout = UInt64(cols[5]) else { continue }
+            map[pid] = (bin, bout)
+        }
+        return map
     }
 
     private static func machTickToSecond() -> Double {
@@ -2403,6 +2490,14 @@ struct MenuPanelView: View {
     let onShowTopApps: () -> Void
     /// 注册能耗榜单锚点视图，供二级面板定位
     let onTopAppsAnchor: (NSView) -> Void
+    /// 点击「磁盘」：在该行右侧弹出磁盘活动二级面板
+    let onShowDisk: () -> Void
+    /// 注册磁盘榜单锚点视图
+    let onDiskAnchor: (NSView) -> Void
+    /// 点击「网络」：在该行右侧弹出网络活动二级面板
+    let onShowNet: () -> Void
+    /// 注册网络榜单锚点视图
+    let onNetAnchor: (NSView) -> Void
     /// 手动刷新小组件：重采电量并刷新时间线
     let onRefreshWidget: () -> Void
     /// 切换某台设备在小组件中的显示/隐藏
@@ -2448,6 +2543,46 @@ struct MenuPanelView: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onTopAppsAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 磁盘：点击后在右侧弹出磁盘活动二级面板，口径与能耗面板一致
+            Button {
+                onShowDisk()
+            } label: {
+                HStack {
+                    Text("磁盘")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 150)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onDiskAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 网络：点击后在右侧弹出网络活动二级面板，口径与能耗面板一致
+            Button {
+                onShowNet()
+            } label: {
+                HStack {
+                    Text("网络")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 150)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onNetAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -2669,6 +2804,71 @@ struct TopAppSidePanelView: View {
                             .lineLimit(1)
                         Spacer(minLength: 8)
                         Text(row.energyText)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 330)
+        .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+
+    @ViewBuilder
+    private func appIcon(_ icon: NSImage?, symbol: String?) -> some View {
+        if let icon {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 22, height: 22)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        } else {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.secondary.opacity(0.22))
+                .frame(width: 22, height: 22)
+                .overlay(
+                    Image(systemName: symbol ?? "questionmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                )
+        }
+    }
+}
+
+/// 通用活动二级面板（磁盘/网络）：表头「磁盘活动/网络活动」，图标 → 应用名 → 右侧速率，口径与能耗面板一致
+struct ActivitySidePanelView: View {
+    @ObservedObject var model: PowerModel
+    let rows: [ActivityRow]
+    let rightHeader: String
+    let emptyText: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if rows.isEmpty {
+                Text(emptyText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack(alignment: .center, spacing: 9) {
+                    Spacer().frame(width: 22)
+                    Text("App")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text(rightHeader)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                ForEach(rows) { row in
+                    HStack(alignment: .center, spacing: 9) {
+                        appIcon(row.icon, symbol: row.symbol)
+                        Text(row.name)
+                            .font(.system(size: 12.5, design: .rounded))
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(row.text)
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -3325,6 +3525,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var powerPopover: NSPopover!
     private var powerHost: NSHostingController<TopAppSidePanelView>!
     private var powerAnchor: NSView?
+    private var diskPopover: NSPopover!
+    private var diskHost: NSHostingController<ActivitySidePanelView>!
+    private var diskAnchor: NSView?
+    private var netPopover: NSPopover!
+    private var netHost: NSHostingController<ActivitySidePanelView>!
+    private var netAnchor: NSView?
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
     private var appearanceObservation: NSKeyValueObservation?
@@ -3386,6 +3592,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         powerPopover.contentViewController = powerHost
         powerHost.view.layoutSubtreeIfNeeded()
         powerPopover.contentSize = powerHost.view.fittingSize
+
+        // 磁盘活动二级面板：从「磁盘」行右侧滑出
+        diskPopover = NSPopover()
+        diskPopover.behavior = .transient
+        diskHost = NSHostingController(rootView: makeDiskPanel())
+        diskPopover.contentViewController = diskHost
+        diskHost.view.layoutSubtreeIfNeeded()
+        diskPopover.contentSize = diskHost.view.fittingSize
+
+        // 网络活动二级面板：从「网络」行右侧滑出
+        netPopover = NSPopover()
+        netPopover.behavior = .transient
+        netHost = NSHostingController(rootView: makeNetPanel())
+        netPopover.contentViewController = netHost
+        netHost.view.layoutSubtreeIfNeeded()
+        netPopover.contentSize = netHost.view.fittingSize
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -3856,6 +4078,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if menuPopover.isShown { menuPopover.performClose(nil) }
             if portPopover.isShown { portPopover.performClose(nil) }
             if powerPopover.isShown { powerPopover.performClose(nil) }
+            if diskPopover.isShown { diskPopover.performClose(nil) }
+            if netPopover.isShown { netPopover.performClose(nil) }
             host.view.layoutSubtreeIfNeeded()
             model.refreshPortsIfNeeded()
             model.refreshNetPortsIfNeeded()
@@ -3903,6 +4127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onPortAnchor: { [weak self] view in self?.portAnchor = view },
             onShowTopApps: { [weak self] in self?.togglePowerSide() },
             onTopAppsAnchor: { [weak self] view in self?.powerAnchor = view },
+            onShowDisk: { [weak self] in self?.toggleDiskSide() },
+            onDiskAnchor: { [weak self] view in self?.diskAnchor = view },
+            onShowNet: { [weak self] in self?.toggleNetSide() },
+            onNetAnchor: { [weak self] view in self?.netAnchor = view },
             onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
             onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
             onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) }
@@ -3917,13 +4145,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TopAppSidePanelView(model: model)
     }
 
+    private func makeDiskPanel() -> ActivitySidePanelView {
+        ActivitySidePanelView(model: model, rows: model.diskApps, rightHeader: "磁盘活动",
+                              emptyText: "正在统计磁盘活动…")
+    }
+
+    private func makeNetPanel() -> ActivitySidePanelView {
+        ActivitySidePanelView(model: model, rows: model.netApps, rightHeader: "网络活动",
+                              emptyText: "正在统计网络活动…")
+    }
+
     /// 能耗二级面板：锚定在对应菜单行右侧，再次点击收起
     private func togglePowerSide() {
         if powerPopover.isShown {
             powerPopover.performClose(nil)
             return
         }
-        if portPopover.isShown { portPopover.performClose(nil) }
+        closeOtherSides(except: powerPopover)
         guard let anchor = powerAnchor else { return }
         model.refreshTopAppsIfNeeded(force: true)
         powerHost.rootView = makeTopPanel()
@@ -3935,13 +4173,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         powerPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
+    /// 磁盘活动二级面板：锚定在「磁盘」行右侧，再次点击收起
+    private func toggleDiskSide() {
+        if diskPopover.isShown {
+            diskPopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: diskPopover)
+        guard let anchor = diskAnchor else { return }
+        model.refreshActivityIfNeeded(force: true)
+        diskHost.rootView = makeDiskPanel()
+        diskHost.view.layoutSubtreeIfNeeded()
+        diskPopover.contentSize = diskHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        diskPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
+    /// 网络活动二级面板：锚定在「网络」行右侧，再次点击收起
+    private func toggleNetSide() {
+        if netPopover.isShown {
+            netPopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: netPopover)
+        guard let anchor = netAnchor else { return }
+        model.refreshActivityIfNeeded(force: true)
+        netHost.rootView = makeNetPanel()
+        netHost.view.layoutSubtreeIfNeeded()
+        netPopover.contentSize = netHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        netPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
+    /// 关闭除指定面板外的其余二级浮层，保证同一时间只显示一个侧面板
+    private func closeOtherSides(except active: NSPopover) {
+        if portPopover !== active && portPopover.isShown { portPopover.performClose(nil) }
+        if powerPopover !== active && powerPopover.isShown { powerPopover.performClose(nil) }
+        if diskPopover !== active && diskPopover.isShown { diskPopover.performClose(nil) }
+        if netPopover !== active && netPopover.isShown { netPopover.performClose(nil) }
+    }
+
     /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
     private func togglePortSide() {
         if portPopover.isShown {
             portPopover.performClose(nil)
             return
         }
-        if powerPopover.isShown { powerPopover.performClose(nil) }
+        closeOtherSides(except: portPopover)
         guard let anchor = portAnchor else { return }
         model.refreshNetPortsIfNeeded(force: true)
         portHost.rootView = makePortPanel()
@@ -3967,9 +4249,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if popover.isShown { popover.performClose(nil) }
         if portPopover.isShown { portPopover.performClose(nil) }
         if powerPopover.isShown { powerPopover.performClose(nil) }
+        if diskPopover.isShown { diskPopover.performClose(nil) }
+        if netPopover.isShown { netPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
-        // 打开右键面板时强制刷新端口占用与能耗榜单，供二级面板展示最新聚合结果
+        // 打开右键面板时强制刷新端口占用与活动榜单（能耗/磁盘/网络），供二级面板展示最新聚合结果
         model.refreshNetPortsIfNeeded(force: true)
         model.refreshTopAppsIfNeeded(force: true)
         menuHost.rootView = makeMenuPanel()
