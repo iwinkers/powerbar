@@ -3099,18 +3099,18 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
     private var latencySamples: [TimeInterval] = []
     private var latencyLeft = 0
 
-    private let downURL = "https://speed.cloudflare.com/__down?bytes=10000000"
+    private let downURL = "https://speed.cloudflare.com/__down?bytes=50000000"
     private let upURL = "https://speed.cloudflare.com/__up"
     private let probeURL = "https://speed.cloudflare.com/__down?bytes=0"
-    private let downBytes: Int64 = 10_000_000
-    private let upBytes = 5_000_000
+    private let downBytes: Int64 = 50_000_000
+    private let upBytes = 10_000_000
     private let latencyRounds = 5
 
     private func makeSession() -> URLSession {
         let c = URLSessionConfiguration.ephemeral
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        c.timeoutIntervalForRequest = 20
-        c.timeoutIntervalForResource = 30
+        c.timeoutIntervalForRequest = 30
+        c.timeoutIntervalForResource = 60
         c.waitsForConnectivity = false
         let q = OperationQueue()
         q.qualityOfService = .utility
