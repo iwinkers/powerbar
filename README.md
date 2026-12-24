@@ -2,7 +2,7 @@
 
 macOS 菜单栏常驻的整机功耗与硬件监控工具：实时功率、充电功率、CPU / 内存 / 硬盘占用、网络速率、接口与外接设备一览，纯原生 Swift + SwiftUI 实现，无 Dock 图标。
 
-- 当前版本：**1.40.116（build 183）**
+- 当前版本：**1.40.117（build 184）**
 - Bundle ID：`com.shaonian.powerbar`
 - 安装路径：`/Applications/小电表.app`
 - 系统要求：macOS 14 及以上（Apple Silicon / Intel）

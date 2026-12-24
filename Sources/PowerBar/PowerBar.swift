@@ -3103,13 +3103,13 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
     private var lastSent: [Int: Int64] = [:]
     private var lastError: Error?
 
-    private let downURL = "https://speed.cloudflare.com/__down?bytes=5000000"
+    private let downURL = "https://speed.cloudflare.com/__down?bytes=20000000"
     private let upURL = "https://speed.cloudflare.com/__up"
     private let probeURL = "https://speed.cloudflare.com/__down?bytes=0"
-    private let downChunk: Int64 = 5_000_000
-    private let upChunk: Int64 = 2_000_000
-    private let concurrency = 6
-    private let latencyRounds = 5
+    private let downChunk: Int64 = 20_000_000
+    private let upChunk: Int64 = 10_000_000
+    private let concurrency = 5
+    private let latencyRounds = 10
 
     private var downExpected: Int64 { downChunk * Int64(concurrency) }
     private var upExpected: Int64 { upChunk * Int64(concurrency) }
