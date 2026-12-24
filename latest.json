@@ -1,8 +1,8 @@
 {
-  "version": "1.40.112",
-  "build": 179,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885409098758235.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.112/PowerBar-1.40.112.dmg",
-  "notes": "修复接口与设备面板显示器刷新率取不到：分辨率串在 @ 后带前导空格，前缀截取被空格卡住导致刷新率为空；改为过滤提取数字与小数点，并补下划线键回退。",
+  "version": "1.40.113",
+  "build": 180,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885420424151171.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.113/PowerBar-1.40.113.dmg",
+  "notes": "右键面板新增网速测试：依次测量延迟、下载与上传带宽（Mbps），支持开始/取消与再次测速，结果保留在本次会话内。",
   "releasedAt": "2026-12-24"
 }

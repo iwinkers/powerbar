@@ -2545,6 +2545,10 @@ struct MenuPanelView: View {
     let onShowNet: () -> Void
     /// 注册网络榜单锚点视图
     let onNetAnchor: (NSView) -> Void
+    /// 点击「网速测试」：在该行右侧弹出网速测试二级面板
+    let onShowSpeed: () -> Void
+    /// 注册网速测试锚点视图
+    let onSpeedAnchor: (NSView) -> Void
     /// 点击「接口设备」：在该行右侧弹出接口与设备二级面板
     let onShowDevices: () -> Void
     /// 注册接口设备锚点视图
@@ -2634,6 +2638,26 @@ struct MenuPanelView: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onNetAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 网速测试：点击后在右侧弹出网速测试二级面板，口径与网络活动面板一致
+            Button {
+                onShowSpeed()
+            } label: {
+                HStack {
+                    Text("网速测试")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 150)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onSpeedAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -3037,6 +3061,345 @@ struct DeviceSidePanelView: View {
         .padding(14)
         .frame(width: 330)
         .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+}
+
+// MARK: - 网速测试
+
+enum SpeedPhase: Equatable {
+    case idle
+    case latency
+    case downloading
+    case uploading
+    case done
+    case failed(String)
+}
+
+private enum SpeedStage {
+    case probe, download, upload
+}
+
+/// 按需网速测试：先测延迟（多次小请求取最小），再下载固定字节测下行，最后 POST 固定字节测上行。
+/// 端点为 Cloudflare 测速服务；结果为本次会话内相对带宽，不做长期持久化。
+final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate {
+    @Published var phase: SpeedPhase = .idle
+    @Published var downloadMbps: Double?
+    @Published var uploadMbps: Double?
+    @Published var latencyMs: Double?
+    @Published var currentMbps: Double = 0
+    @Published var progress: Double = 0
+
+    private var session: URLSession?
+    private var task: URLSessionDataTask?
+    private var stage: SpeedStage = .probe
+    private var startAt: Date?
+    private var bytes: Int64 = 0
+    private var peakMbps: Double = 0
+    private var cancelled = false
+    private var latencySamples: [TimeInterval] = []
+    private var latencyLeft = 0
+
+    private let downURL = "https://speed.cloudflare.com/__down?bytes=10000000"
+    private let upURL = "https://speed.cloudflare.com/__up"
+    private let probeURL = "https://speed.cloudflare.com/__down?bytes=0"
+    private let downBytes: Int64 = 10_000_000
+    private let upBytes = 5_000_000
+    private let latencyRounds = 5
+
+    private func makeSession() -> URLSession {
+        let c = URLSessionConfiguration.ephemeral
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.timeoutIntervalForRequest = 20
+        c.timeoutIntervalForResource = 30
+        c.waitsForConnectivity = false
+        let q = OperationQueue()
+        q.qualityOfService = .utility
+        return URLSession(configuration: c, delegate: self, delegateQueue: q)
+    }
+
+    var isTesting: Bool {
+        switch phase {
+        case .latency, .downloading, .uploading: return true
+        default: return false
+        }
+    }
+
+    func start() {
+        teardown()
+        cancelled = false
+        DispatchQueue.main.async {
+            self.downloadMbps = nil
+            self.uploadMbps = nil
+            self.latencyMs = nil
+            self.currentMbps = 0
+            self.progress = 0
+            self.peakMbps = 0
+            self.phase = .latency
+        }
+        session = makeSession()
+        latencySamples = []
+        latencyLeft = latencyRounds
+        startProbe()
+    }
+
+    func cancel() {
+        cancelled = true
+        teardown()
+        DispatchQueue.main.async {
+            if case .failed = self.phase { } else { self.phase = .idle }
+            self.progress = 0
+            self.currentMbps = 0
+        }
+    }
+
+    private func teardown() {
+        task?.cancel()
+        session?.invalidateAndCancel()
+        session = nil
+        task = nil
+    }
+
+    // MARK: 阶段推进
+
+    private func startProbe() {
+        guard !cancelled, let url = URL(string: probeURL) else { finishIdle(); return }
+        stage = .probe
+        bytes = 0
+        startAt = Date()
+        task = session?.dataTask(with: url)
+        task?.resume()
+    }
+
+    private func startDownload() {
+        guard !cancelled, let url = URL(string: downURL) else { finishIdle(); return }
+        stage = .download
+        bytes = 0
+        peakMbps = 0
+        startAt = Date()
+        DispatchQueue.main.async { self.phase = .downloading; self.progress = 0; self.currentMbps = 0 }
+        task = session?.dataTask(with: url)
+        task?.resume()
+    }
+
+    private func startUpload() {
+        guard !cancelled, let url = URL(string: upURL) else { finishIdle(); return }
+        stage = .upload
+        bytes = 0
+        peakMbps = 0
+        let payload = Data(count: upBytes)
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.setValue("\(upBytes)", forHTTPHeaderField: "Content-Length")
+        startAt = Date()
+        DispatchQueue.main.async { self.phase = .uploading; self.progress = 0; self.currentMbps = 0 }
+        task = session?.uploadTask(with: req, from: payload)
+        task?.resume()
+    }
+
+    private func finishIdle() {
+        teardown()
+        DispatchQueue.main.async {
+            self.phase = .idle
+            self.progress = 0
+        }
+    }
+
+    private func fail(_ message: String) {
+        teardown()
+        DispatchQueue.main.async {
+            self.phase = .failed(message)
+            self.progress = 0
+        }
+    }
+
+    // MARK: delegate
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard stage == .download, !cancelled else { return }
+        bytes += Int64(data.count)
+        updateSpeed(total: bytes, expected: downBytes)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        guard stage == .upload, !cancelled else { return }
+        bytes = totalBytesSent
+        updateSpeed(total: totalBytesSent, expected: Int64(upBytes))
+    }
+
+    private func updateSpeed(total: Int64, expected: Int64) {
+        guard let t0 = startAt else { return }
+        let elapsed = Date().timeIntervalSince(t0)
+        guard elapsed > 0.05 else { return }
+        let mbps = Double(total) * 8 / 1_000_000 / elapsed
+        if mbps > peakMbps { peakMbps = mbps }
+        DispatchQueue.main.async {
+            self.currentMbps = mbps
+            self.progress = expected > 0 ? min(1, Double(total) / Double(expected)) : 0
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard !cancelled else { return }
+        let http = (task.response as? HTTPURLResponse)?.statusCode
+        switch stage {
+        case .probe:
+            let elapsed = Date().timeIntervalSince(startAt ?? Date())
+            if error == nil, let http, http == 200 {
+                latencySamples.append(elapsed)
+            }
+            latencyLeft -= 1
+            if latencyLeft > 0 {
+                startProbe()
+            } else {
+                let min = latencySamples.min()
+                DispatchQueue.main.async { self.latencyMs = min.map { $0 * 1000 } }
+                startDownload()
+            }
+        case .download:
+            if let error = error { fail(nsErrorText(error)); return }
+            guard let http, http == 200 else { fail("服务器响应异常"); return }
+            DispatchQueue.main.async {
+                self.downloadMbps = self.peakMbps
+                self.progress = 1
+            }
+            startUpload()
+        case .upload:
+            if let error = error { fail(nsErrorText(error)); return }
+            guard let http, http == 200 else { fail("服务器响应异常"); return }
+            DispatchQueue.main.async {
+                self.uploadMbps = self.peakMbps
+                self.progress = 1
+                self.phase = .done
+            }
+            teardown()
+        }
+    }
+
+    private func nsErrorText(_ error: Error) -> String {
+        if let ue = error as? URLError {
+            switch ue.code {
+            case .notConnectedToInternet: return "无网络连接"
+            case .timedOut: return "连接超时"
+            case .cannotFindHost, .cannotConnectToHost: return "无法连接服务器"
+            case .cancelled: return "已取消"
+            default: return "网络错误"
+            }
+        }
+        return "网络错误"
+    }
+}
+
+/// 网速测试二级面板：下载 / 上传 / 延迟三行 + 开始/取消按钮，口径与其他侧面板一致
+struct SpeedSidePanelView: View {
+    @ObservedObject var model: PowerModel
+    @ObservedObject var speed: SpeedTestManager
+    @Environment(\.colorScheme) private var scheme
+
+    private var isDark: Bool { scheme == .dark }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 6) {
+                Text("网速测试")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Text(phaseHint)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+
+            speedRow(icon: "arrow.down.circle", label: "下载",
+                     value: Self.mbps(speed.downloadMbps), active: speed.phase == .downloading)
+            speedRow(icon: "arrow.up.circle", label: "上传",
+                     value: Self.mbps(speed.uploadMbps), active: speed.phase == .uploading)
+            speedRow(icon: "clock", label: "延迟",
+                     value: Self.latency(speed.latencyMs), active: speed.phase == .latency)
+
+            if speed.isTesting {
+                ProgressView(value: speed.progress)
+                    .controlSize(.small)
+                Text(statusText)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Button {
+                if speed.isTesting { speed.cancel() } else { speed.start() }
+            } label: {
+                HStack {
+                    Text(buttonTitle)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+        }
+        .padding(14)
+        .frame(width: 330)
+        .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+
+    private func speedRow(icon: String, label: String, value: String, active: Bool) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(active ? Color.accentColor : Color.secondary)
+                .frame(width: 20, height: 20)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(active ? Color.accentColor.opacity(isDark ? 0.22 : 0.15) : Color.primary.opacity(0.07)))
+            Text(label)
+                .font(.system(size: 11, design: .rounded))
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+    }
+
+    private var phaseHint: String {
+        switch speed.phase {
+        case .idle: return "按需测速"
+        case .latency: return "测量中"
+        case .downloading: return "下载中"
+        case .uploading: return "上传中"
+        case .done: return "已完成"
+        case .failed: return "失败"
+        }
+    }
+
+    private var statusText: String {
+        switch speed.phase {
+        case .latency: return "正在测量延迟…"
+        case .downloading: return "正在下载测速 · \(Self.mbps(speed.currentMbps))"
+        case .uploading: return "正在上传测速 · \(Self.mbps(speed.currentMbps))"
+        default: return ""
+        }
+    }
+
+    private var buttonTitle: String {
+        if speed.isTesting { return "取消" }
+        if speed.downloadMbps != nil || speed.uploadMbps != nil { return "再次测速" }
+        return "开始测速"
+    }
+
+    static func mbps(_ v: Double?) -> String {
+        guard let v else { return "—" }
+        if v >= 100 { return String(format: "%.0f Mbps", v) }
+        return String(format: "%.1f Mbps", v)
+    }
+
+    static func latency(_ ms: Double?) -> String {
+        guard let ms else { return "—" }
+        return String(format: "%.0f ms", ms)
     }
 }
 
@@ -3673,6 +4036,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var devicePopover: NSPopover!
     private var deviceHost: NSHostingController<DeviceSidePanelView>!
     private var deviceAnchor: NSView?
+    private var speedPopover: NSPopover!
+    private var speedHost: NSHostingController<SpeedSidePanelView>!
+    private var speedAnchor: NSView?
+    private let speedManager = SpeedTestManager()
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
     private var appearanceObservation: NSKeyValueObservation?
@@ -3758,6 +4125,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         devicePopover.contentViewController = deviceHost
         deviceHost.view.layoutSubtreeIfNeeded()
         devicePopover.contentSize = deviceHost.view.fittingSize
+
+        // 网速测试二级面板：从「网速测试」行右侧滑出
+        speedPopover = NSPopover()
+        speedPopover.behavior = .transient
+        speedHost = NSHostingController(rootView: makeSpeedPanel())
+        speedPopover.contentViewController = speedHost
+        speedHost.view.layoutSubtreeIfNeeded()
+        speedPopover.contentSize = speedHost.view.fittingSize
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -4281,6 +4656,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onDiskAnchor: { [weak self] view in self?.diskAnchor = view },
             onShowNet: { [weak self] in self?.toggleNetSide() },
             onNetAnchor: { [weak self] view in self?.netAnchor = view },
+            onShowSpeed: { [weak self] in self?.toggleSpeedSide() },
+            onSpeedAnchor: { [weak self] view in self?.speedAnchor = view },
             onShowDevices: { [weak self] in self?.toggleDeviceSide() },
             onDeviceAnchor: { [weak self] view in self?.deviceAnchor = view },
             onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
@@ -4309,6 +4686,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeDevicePanel() -> DeviceSidePanelView {
         DeviceSidePanelView(model: model)
+    }
+
+    private func makeSpeedPanel() -> SpeedSidePanelView {
+        SpeedSidePanelView(model: model, speed: speedManager)
     }
 
     /// 能耗二级面板：锚定在对应菜单行右侧，再次点击收起
@@ -4383,6 +4764,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         devicePopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
+    /// 网速测试二级面板：锚定在「网速测试」行右侧，再次点击收起
+    private func toggleSpeedSide() {
+        if speedPopover.isShown {
+            speedPopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: speedPopover)
+        guard let anchor = speedAnchor else { return }
+        speedHost.rootView = makeSpeedPanel()
+        speedHost.view.layoutSubtreeIfNeeded()
+        speedPopover.contentSize = speedHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        speedPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
     /// 关闭除指定面板外的其余二级浮层，保证同一时间只显示一个侧面板
     private func closeOtherSides(except active: NSPopover) {
         if portPopover !== active && portPopover.isShown { portPopover.performClose(nil) }
@@ -4390,6 +4788,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if diskPopover !== active && diskPopover.isShown { diskPopover.performClose(nil) }
         if netPopover !== active && netPopover.isShown { netPopover.performClose(nil) }
         if devicePopover !== active && devicePopover.isShown { devicePopover.performClose(nil) }
+        if speedPopover !== active && speedPopover.isShown { speedPopover.performClose(nil) }
     }
 
     /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
@@ -4427,6 +4826,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if diskPopover.isShown { diskPopover.performClose(nil) }
         if netPopover.isShown { netPopover.performClose(nil) }
         if devicePopover.isShown { devicePopover.performClose(nil) }
+        if speedPopover.isShown { speedPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
         // 打开右键面板时强制刷新端口占用与活动榜单（能耗/磁盘/网络），供二级面板展示最新聚合结果
