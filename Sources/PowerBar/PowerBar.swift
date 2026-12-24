@@ -3102,6 +3102,7 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
     private var failedCount = 0
     private var lastSent: [Int: Int64] = [:]
     private var lastError: Error?
+    private let stateLock = NSLock()
 
     private let downURL = "https://speed.cloudflare.com/__down?bytes=20000000"
     private let upURL = "https://speed.cloudflare.com/__up"
@@ -3120,7 +3121,9 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
         c.timeoutIntervalForRequest = 30
         c.timeoutIntervalForResource = 60
         c.waitsForConnectivity = false
+        // 回调串行执行：多任务 delegate 回调不并发，避免字典/计数器竞争导致野指针崩溃
         let q = OperationQueue()
+        q.maxConcurrentOperationCount = 1
         q.qualityOfService = .utility
         return URLSession(configuration: c, delegate: self, delegateQueue: q)
     }
@@ -3243,17 +3246,23 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard stage == .download, !cancelled else { return }
+        stateLock.lock()
         totalBytes += Int64(data.count)
-        updateSpeed(total: totalBytes, expected: downExpected)
+        let total = totalBytes
+        stateLock.unlock()
+        updateSpeed(total: total, expected: downExpected)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
         guard stage == .upload, !cancelled else { return }
         let id = task.taskIdentifier
+        stateLock.lock()
         let prev = lastSent[id] ?? 0
         totalBytes += (totalBytesSent - prev)
         lastSent[id] = totalBytesSent
-        updateSpeed(total: totalBytes, expected: upExpected)
+        let total = totalBytes
+        stateLock.unlock()
+        updateSpeed(total: total, expected: upExpected)
     }
 
     private func updateSpeed(total: Int64, expected: Int64) {
@@ -3299,18 +3308,25 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
         case .download, .upload:
             let httpOk = http == 200
             let ok = error == nil && httpOk
+            stateLock.lock()
             if !ok {
                 failedCount += 1
                 if let e = error { lastError = e }
             }
             finishedCount += 1
-            guard finishedCount >= tasks.count else { return }
+            let finished = finishedCount
+            let failed = failedCount
+            let total = totalBytes
+            let totalTaskCount = tasks.count
+            let errText = lastError.map(nsErrorText)
+            stateLock.unlock()
+            guard finished >= totalTaskCount else { return }
             // 全部连接结束：全部失败才判定失败，部分成功则按成功贡献字节聚合
-            if failedCount >= tasks.count {
-                fail(lastError.map(nsErrorText) ?? "服务器响应异常")
+            if failed >= totalTaskCount {
+                fail(errText ?? "服务器响应异常")
                 return
             }
-            let mb = resultMbps(bytes: totalBytes, start: startAt ?? Date())
+            let mb = resultMbps(bytes: total, start: startAt ?? Date())
             if stage == .download {
                 DispatchQueue.main.async {
                     self.downloadMbps = mb
