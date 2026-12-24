@@ -1,8 +1,8 @@
 {
-  "version": "1.40.113",
-  "build": 180,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885420424151171.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.113/PowerBar-1.40.113.dmg",
-  "notes": "右键面板新增网速测试：依次测量延迟、下载与上传带宽（Mbps），支持开始/取消与再次测速，结果保留在本次会话内。",
+  "version": "1.40.114",
+  "build": 181,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885422049376362.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.114/PowerBar-1.40.114.dmg",
+  "notes": "修复网速测试下载结果恒为 0：下载结果在异步主线程闭包中读取已被上传阶段清零的峰值；改为阶段结束先捕获最终平均速率，并对缺失字节、NaN/Infinity 与物理上限做兜底。",
   "releasedAt": "2026-12-24"
 }

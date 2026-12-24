@@ -3239,6 +3239,17 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
         }
     }
 
+    /// 阶段结果用「总字节 / 总耗时」的最终平均，不取进行中累计平均的峰值；
+    /// 过滤字节缺失、耗时过短、NaN/Infinity 与物理上限脏数据。
+    private func resultMbps(bytes: Int64, start: Date) -> Double? {
+        let elapsed = Date().timeIntervalSince(start)
+        guard elapsed >= 0.1, bytes > 0 else { return nil }
+        var v = Double(bytes) * 8 / 1_000_000 / elapsed
+        guard v.isFinite, v >= 0 else { return nil }
+        if v > 10_000 { v = 10_000 }
+        return v
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard !cancelled else { return }
         let http = (task.response as? HTTPURLResponse)?.statusCode
@@ -3259,16 +3270,18 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
         case .download:
             if let error = error { fail(nsErrorText(error)); return }
             guard let http, http == 200 else { fail("服务器响应异常"); return }
+            let dl = resultMbps(bytes: bytes, start: startAt ?? Date())
             DispatchQueue.main.async {
-                self.downloadMbps = self.peakMbps
+                self.downloadMbps = dl
                 self.progress = 1
             }
             startUpload()
         case .upload:
             if let error = error { fail(nsErrorText(error)); return }
             guard let http, http == 200 else { fail("服务器响应异常"); return }
+            let ul = resultMbps(bytes: bytes, start: startAt ?? Date())
             DispatchQueue.main.async {
-                self.uploadMbps = self.peakMbps
+                self.uploadMbps = ul
                 self.progress = 1
                 self.phase = .done
             }
