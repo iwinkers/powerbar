@@ -3090,21 +3090,29 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
     @Published var progress: Double = 0
 
     private var session: URLSession?
-    private var task: URLSessionDataTask?
+    private var tasks: [URLSessionTask] = []
     private var stage: SpeedStage = .probe
     private var startAt: Date?
-    private var bytes: Int64 = 0
+    private var totalBytes: Int64 = 0
     private var peakMbps: Double = 0
     private var cancelled = false
     private var latencySamples: [TimeInterval] = []
     private var latencyLeft = 0
+    private var finishedCount = 0
+    private var failedCount = 0
+    private var lastSent: [Int: Int64] = [:]
+    private var lastError: Error?
 
-    private let downURL = "https://speed.cloudflare.com/__down?bytes=50000000"
+    private let downURL = "https://speed.cloudflare.com/__down?bytes=5000000"
     private let upURL = "https://speed.cloudflare.com/__up"
     private let probeURL = "https://speed.cloudflare.com/__down?bytes=0"
-    private let downBytes: Int64 = 50_000_000
-    private let upBytes = 10_000_000
+    private let downChunk: Int64 = 5_000_000
+    private let upChunk: Int64 = 2_000_000
+    private let concurrency = 6
     private let latencyRounds = 5
+
+    private var downExpected: Int64 { downChunk * Int64(concurrency) }
+    private var upExpected: Int64 { upChunk * Int64(concurrency) }
 
     private func makeSession() -> URLSession {
         let c = URLSessionConfiguration.ephemeral
@@ -3153,10 +3161,11 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
     }
 
     private func teardown() {
-        task?.cancel()
+        tasks.forEach { $0.cancel() }
+        tasks.removeAll()
         session?.invalidateAndCancel()
         session = nil
-        task = nil
+        lastSent.removeAll()
     }
 
     // MARK: 阶段推进
@@ -3164,37 +3173,54 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
     private func startProbe() {
         guard !cancelled, let url = URL(string: probeURL) else { finishIdle(); return }
         stage = .probe
-        bytes = 0
+        totalBytes = 0
         startAt = Date()
-        task = session?.dataTask(with: url)
-        task?.resume()
+        let t = session?.dataTask(with: url)
+        tasks.append(t!)
+        t?.resume()
     }
 
     private func startDownload() {
         guard !cancelled, let url = URL(string: downURL) else { finishIdle(); return }
         stage = .download
-        bytes = 0
+        tasks.removeAll()
+        totalBytes = 0
         peakMbps = 0
+        finishedCount = 0
+        failedCount = 0
+        lastSent.removeAll()
+        lastError = nil
         startAt = Date()
         DispatchQueue.main.async { self.phase = .downloading; self.progress = 0; self.currentMbps = 0 }
-        task = session?.dataTask(with: url)
-        task?.resume()
+        for _ in 0..<concurrency {
+            let t = session?.dataTask(with: url)
+            tasks.append(t!)
+            t?.resume()
+        }
     }
 
     private func startUpload() {
         guard !cancelled, let url = URL(string: upURL) else { finishIdle(); return }
         stage = .upload
-        bytes = 0
+        tasks.removeAll()
+        totalBytes = 0
         peakMbps = 0
-        let payload = Data(count: upBytes)
+        finishedCount = 0
+        failedCount = 0
+        lastSent.removeAll()
+        lastError = nil
+        let payload = Data(count: Int(upChunk))
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        req.setValue("\(upBytes)", forHTTPHeaderField: "Content-Length")
+        req.setValue("\(upChunk)", forHTTPHeaderField: "Content-Length")
         startAt = Date()
         DispatchQueue.main.async { self.phase = .uploading; self.progress = 0; self.currentMbps = 0 }
-        task = session?.uploadTask(with: req, from: payload)
-        task?.resume()
+        for _ in 0..<concurrency {
+            let t = session?.uploadTask(with: req, from: payload)
+            tasks.append(t!)
+            t?.resume()
+        }
     }
 
     private func finishIdle() {
@@ -3217,14 +3243,17 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard stage == .download, !cancelled else { return }
-        bytes += Int64(data.count)
-        updateSpeed(total: bytes, expected: downBytes)
+        totalBytes += Int64(data.count)
+        updateSpeed(total: totalBytes, expected: downExpected)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
         guard stage == .upload, !cancelled else { return }
-        bytes = totalBytesSent
-        updateSpeed(total: totalBytesSent, expected: Int64(upBytes))
+        let id = task.taskIdentifier
+        let prev = lastSent[id] ?? 0
+        totalBytes += (totalBytesSent - prev)
+        lastSent[id] = totalBytesSent
+        updateSpeed(total: totalBytes, expected: upExpected)
     }
 
     private func updateSpeed(total: Int64, expected: Int64) {
@@ -3267,25 +3296,35 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
                 DispatchQueue.main.async { self.latencyMs = min.map { $0 * 1000 } }
                 startDownload()
             }
-        case .download:
-            if let error = error { fail(nsErrorText(error)); return }
-            guard let http, http == 200 else { fail("服务器响应异常"); return }
-            let dl = resultMbps(bytes: bytes, start: startAt ?? Date())
-            DispatchQueue.main.async {
-                self.downloadMbps = dl
-                self.progress = 1
+        case .download, .upload:
+            let httpOk = http == 200
+            let ok = error == nil && httpOk
+            if !ok {
+                failedCount += 1
+                if let e = error { lastError = e }
             }
-            startUpload()
-        case .upload:
-            if let error = error { fail(nsErrorText(error)); return }
-            guard let http, http == 200 else { fail("服务器响应异常"); return }
-            let ul = resultMbps(bytes: bytes, start: startAt ?? Date())
-            DispatchQueue.main.async {
-                self.uploadMbps = ul
-                self.progress = 1
-                self.phase = .done
+            finishedCount += 1
+            guard finishedCount >= tasks.count else { return }
+            // 全部连接结束：全部失败才判定失败，部分成功则按成功贡献字节聚合
+            if failedCount >= tasks.count {
+                fail(lastError.map(nsErrorText) ?? "服务器响应异常")
+                return
             }
-            teardown()
+            let mb = resultMbps(bytes: totalBytes, start: startAt ?? Date())
+            if stage == .download {
+                DispatchQueue.main.async {
+                    self.downloadMbps = mb
+                    self.progress = 1
+                }
+                startUpload()
+            } else {
+                DispatchQueue.main.async {
+                    self.uploadMbps = mb
+                    self.progress = 1
+                    self.phase = .done
+                }
+                teardown()
+            }
         }
     }
 

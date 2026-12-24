@@ -1,8 +1,8 @@
 {
-  "version": "1.40.115",
-  "build": 182,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885424947388708.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.115/PowerBar-1.40.115.dmg",
-  "notes": "加大网速测试采样规模：下载 10MB→50MB、上传 5MB→10MB，预热阶段占比下降、平均速率更稳；请求超时 20s→30s、资源超时 30s→60s，适配更大样本。",
+  "version": "1.40.116",
+  "build": 183,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885425531029683.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.116/PowerBar-1.40.116.dmg",
+  "notes": "网速测试改为 6 路并发连接聚合：下载、上传各自并行 6 条链路，按全局累计字节与全局耗时聚合带宽，突破单连接受 RTT 与拥塞窗口限制的吞吐；部分连接失败仍按成功链路聚合，全部失败才判定失败。",
   "releasedAt": "2026-12-24"
 }
