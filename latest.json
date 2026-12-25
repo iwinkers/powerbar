@@ -1,8 +1,8 @@
 {
-  "version": "1.40.118",
-  "build": 185,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885432952980499.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.118/PowerBar-1.40.118.dmg",
-  "notes": "修复测速多任务回调并发竞争导致的闪退：delegate 队列改为串行执行，并对累计字节、上传增量字典与完成计数加锁，消除字典/计数器野指针崩溃；测速样本口径不变。",
-  "releasedAt": "2026-12-24"
+  "version": "1.40.119",
+  "build": 186,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885555667408969.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.119/PowerBar-1.40.119.dmg",
+  "notes": "调整右键面板设置项顺序：充电到 90%、电量低于 10% 提醒上移到顶部；开机自启动、检查更新、自动更新紧挨版本号上方。",
+  "releasedAt": "2026-12-25"
 }

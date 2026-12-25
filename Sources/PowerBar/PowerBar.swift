@@ -2764,11 +2764,12 @@ struct MenuPanelView: View {
 
             Divider()
 
+            Toggle("充电到 90% 提醒", isOn: $model.chargeNotifyEnabled)
+            Toggle("电量低于 10% 提醒", isOn: $model.lowNotifyEnabled)
+
             Toggle("开机自启动", isOn: Binding(get: { model.loginOn }, set: { _ in onToggleLogin() }))
             Button("检查更新") { onCheckUpdate() }
             Toggle("自动更新", isOn: $model.autoUpdateEnabled)
-            Toggle("充电到 90% 提醒", isOn: $model.chargeNotifyEnabled)
-            Toggle("电量低于 10% 提醒", isOn: $model.lowNotifyEnabled)
 
             Button(action: onAbout) {
                 HStack {
