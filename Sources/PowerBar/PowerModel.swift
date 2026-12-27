@@ -858,8 +858,8 @@ final class PowerModel: ObservableObject {
         let count = max(1, Int((60.0 / interval).rounded()))
         let tail = samples.suffix(count)
         cachedAvg = tail.reduce(0, +) / Double(tail.count)
-        cachedPeak = samples.max() ?? 0
-        cachedMin = samples.min() ?? 0
+        cachedPeak = tail.max() ?? 0
+        cachedMin = tail.min() ?? 0
     }
 
     // MARK: 今日电量持久化

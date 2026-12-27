@@ -1,8 +1,8 @@
 {
-  "version": "1.40.146",
-  "build": 213,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885770299669818.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.146/PowerBar-1.40.146.dmg",
-  "notes": "日志格式化器复用，不再每条新建日期格式化器；采样均值/峰值/最低改为增量缓存，减少重绘遍历；更新安装解压、签名、版本比对移入后台队列，不阻塞主线程；二级面板启动期懒加载、延后布局；月度电量汇总缓存收敛，今日部分实时叠加；离线外设连续离线多轮后衰减剔除，重新枚举恢复；子进程错误输出并发读取，避免管道缓冲阻塞；idevice.log 超限轮转保留一份；单实例改用 flock 文件锁，替代旧同名进程查询竞态判断。",
+  "version": "1.40.147",
+  "build": 214,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885770957923351.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.147/PowerBar-1.40.147.dmg",
+  "notes": "测速面板关闭后自动取消进行中的下载/上传任务，避免后台跑到超时；更新检查重复触发先取消旧请求并丢弃过期回调；采样峰值/最低值与平均值统一到同一时间窗口；pmset 外设采集超时后等待进程退出并回收句柄。",
   "releasedAt": "2026-12-28"
 }

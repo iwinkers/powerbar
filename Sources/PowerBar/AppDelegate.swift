@@ -192,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // 网速测试二级面板：从「网速测试」行右侧滑出
         speedPopover = NSPopover()
         speedPopover.behavior = .transient
+        speedPopover.delegate = self
         speedHost = NSHostingController(rootView: makeSpeedPanel())
         speedPopover.contentViewController = speedHost
 
@@ -1030,10 +1031,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         AppLogger.shared.flush()
     }
 
-    /// 音量面板关闭（含点外部 transient 收起）后停止音量引擎，避免定时器与 CoreAudio 监听常驻
+    /// 音量面板关闭（含点外部 transient 收起）后停止音量引擎，避免定时器与 CoreAudio 监听常驻；
+    /// 测速面板关闭后取消进行中的下载/上传任务，避免后台跑到资源超时
     func popoverDidClose(_ notification: Notification) {
-        guard let popover = notification.object as? NSPopover, popover === volumePopover else { return }
-        volumeEngine.stop()
+        guard let popover = notification.object as? NSPopover else { return }
+        if popover === volumePopover {
+            volumeEngine.stop()
+        } else if popover === speedPopover {
+            speedManager.cancel()
+        }
     }
 
     @objc private func menuOpenDetail() { togglePopover() }

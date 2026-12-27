@@ -88,15 +88,19 @@ enum AccpsCollector {
         DispatchQueue.global(qos: .utility).async {
             _ = errPipe.fileHandleForReading.readDataToEndOfFile()
         }
-
-        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(6)) {
-            if task.isRunning { task.terminate() }
-        }
         do {
             try task.run()
         } catch {
             return nil
         }
+        // 6 秒超时兜底：超时强制终止，避免 pmset 挂住把采集队列永久卡住
+        let deadline = DispatchTime.now() + .seconds(6)
+        while task.isRunning {
+            if DispatchTime.now() > deadline { task.terminate(); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        // 等待进程退出并回收句柄，避免残留子进程与管道未释放
+        task.waitUntilExit()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         return String(decoding: data, as: UTF8.self)
     }

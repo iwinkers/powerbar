@@ -42,6 +42,8 @@ func versionNewer(_ remote: String, than local: String) -> Bool {
 final class UpdateChecker {
     static let shared = UpdateChecker()
     private var task: URLSessionDataTask?
+    /// 请求代次：被新检查取消的旧请求回调直接丢弃，避免过期结果覆盖最新结果
+    private var requestToken = 0
 
     enum UpdateError: Error { case invalidURL, badResponse }
 
@@ -49,11 +51,16 @@ final class UpdateChecker {
         guard let url = URL(string: manifestURLString) else {
             completion(.failure(UpdateError.invalidURL)); return
         }
+        // 重复触发检查时先取消上一个未完成的请求，避免叠加多个后台 dataTask
+        task?.cancel()
+        requestToken += 1
+        let token = requestToken
         var req = URLRequest(url: url)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.timeoutInterval = 15
         task = URLSession.shared.dataTask(with: req) { data, _, error in
             DispatchQueue.main.async {
+                guard token == self.requestToken else { return }
                 if let error = error {
                     AppLogger.shared.error("检查更新失败：\(error.localizedDescription)")
                     completion(.failure(error)); return
