@@ -2579,9 +2579,7 @@ struct MenuPanelView: View {
                 onShowPorts()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "network")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    rowIcon("network")
                     Text("端口占用")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2602,9 +2600,7 @@ struct MenuPanelView: View {
                 onShowTopApps()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "gauge")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    rowIcon("gauge")
                     Text("能耗")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2625,9 +2621,7 @@ struct MenuPanelView: View {
                 onShowDisk()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "internaldrive")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    rowIcon("internaldrive")
                     Text("磁盘")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2648,9 +2642,7 @@ struct MenuPanelView: View {
                 onShowNet()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "wifi")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    rowIcon("wifi")
                     Text("网络")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2671,9 +2663,7 @@ struct MenuPanelView: View {
                 onShowSpeed()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "speedometer")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    rowIcon("speedometer")
                     Text("网速测试")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2694,9 +2684,7 @@ struct MenuPanelView: View {
                 onShowVolume()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "speaker.wave.2")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    rowIcon("speaker.wave.2")
                     Text("应用音量")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2717,9 +2705,7 @@ struct MenuPanelView: View {
                 onShowDevices()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "cable.connector")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    rowIcon("cable.connector")
                     Text("接口设备")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2820,11 +2806,16 @@ struct MenuPanelView: View {
         .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 
+    private func rowIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 13, weight: .regular))
+            .foregroundStyle(.secondary)
+            .frame(width: 18, height: 18, alignment: .center)
+    }
+
     private func rowLabel(_ text: String, systemImage: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+            rowIcon(systemImage)
             Text(text)
             Spacer()
             Image(systemName: "chevron.down")
