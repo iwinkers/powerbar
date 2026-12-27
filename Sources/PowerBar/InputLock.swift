@@ -6,7 +6,7 @@
 //  「地址栏 / 密码框也锁定」关闭时，聚焦在搜索框 / 密码框等特殊输入框上不强制切回。
 //
 //  输入源枚举与切换走 Carbon/HIToolbox 的 TIS（Text Input Sources）API；
-//  特殊框识别走辅助功能 AX（未授权时按普通框处理）。
+//  特殊框识别走无障碍（辅助功能）AX（未授权时按普通框处理）。
 
 import AppKit
 import Carbon
@@ -41,8 +41,13 @@ final class InputLockManager: NSObject, ObservableObject {
     /// 本机已启用的键盘输入源列表
     @Published private(set) var sources: [InputSourceItem] = []
 
-    /// 辅助功能是否已授权（用于识别聚焦的特殊输入框）
+    /// 无障碍（辅助功能）是否已授权（用于识别聚焦的特殊输入框）
     @Published private(set) var axTrusted: Bool = AXIsProcessTrusted()
+
+    /// 当前系统对该权限项的中文名称：macOS 27 起为「无障碍」，更早为「辅助功能」
+    static var axPermissionName: String {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 ? "无障碍" : "辅助功能"
+    }
 
     private static let enabledKey = "inputLock.enabled"
     private static let selectedKey = "inputLock.selectedID"
@@ -98,6 +103,20 @@ final class InputLockManager: NSObject, ObservableObject {
     /// 选择锁定的输入源
     func select(id: String) {
         selectedID = id
+    }
+
+    /// 发起无障碍（辅助功能）授权请求：带系统弹框提示，把本应用记入系统权限列表，并刷新授权状态
+    func requestAccessibility() {
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let opts: [String: Any] = [promptKey: true]
+        _ = AXIsProcessTrustedWithOptions(opts as CFDictionary)
+        axTrusted = AXIsProcessTrusted()
+    }
+
+    /// 打开系统设置 → 隐私与安全性 → 无障碍 / 辅助功能
+    func openAccessibilitySettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     // MARK: - 后台轮询
@@ -197,10 +216,15 @@ struct InputLockSidePanelView: View {
                 .disabled(!manager.enabled)
 
             if !manager.axTrusted {
-                Text("识别地址栏 / 密码框需要辅助功能权限：系统设置 → 隐私与安全性 → 辅助功能，允许小电表。未授权时这些输入框不参与识别。")
+                Text("识别地址栏 / 密码框需要\(InputLockManager.axPermissionName)权限：系统设置 → 隐私与安全性 → \(InputLockManager.axPermissionName)，允许小电表。未授权时这些输入框不参与识别。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(4)
+                Button("在系统设置中授权") {
+                    manager.requestAccessibility()
+                    manager.openAccessibilitySettings()
+                }
+                .font(.system(size: 11.5))
             }
         }
         .padding(14)

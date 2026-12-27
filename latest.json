@@ -1,8 +1,8 @@
 {
-  "version": "1.40.132",
-  "build": 199,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885755071838243.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.132/PowerBar-1.40.132.dmg",
-  "notes": "右键面板新增「锁定输入法」：可开关锁定、选择要固定的输入法，并可选地址栏/密码框是否也强制锁定；被切到别的输入法后自动切回所选。",
+  "version": "1.40.133",
+  "build": 200,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885755898558633.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.133/PowerBar-1.40.133.dmg",
+  "notes": "锁定输入法面板适配 macOS 27：权限项按系统版本显示为「无障碍 / 辅助功能」，并新增「在系统设置中授权」按钮，发起授权后直达系统设置对应面板。",
   "releasedAt": "2026-12-28"
 }
