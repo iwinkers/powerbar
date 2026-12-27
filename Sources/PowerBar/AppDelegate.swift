@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        AppLogger.shared.info("小电表启动 v\(self.appVersion)")
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // 有 autosaveName 系统才会记住 ⌘ 拖动后的位置，否则每次启动都回到默认位置
         statusItem.autosaveName = "PowerBarMain"
@@ -718,6 +719,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             history: model.energyHistory(),
             onToggleLogin: { [weak self] in self?.menuToggleLogin() },
             onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
+            onShowLog: { [weak self] in self?.menuOpenLog() },
             onAbout: { [weak self] in self?.menuAbout() },
             onQuit: { [weak self] in self?.menuQuit() },
             onResize: { [weak self] in self?.refitMenu() },
@@ -993,6 +995,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         volumeEngine.stop()
         inputLockManager.stop()
         cleanKeyboardManager.stop()
+        AppLogger.shared.info("小电表退出")
+        AppLogger.shared.flush()
     }
 
     @objc private func menuOpenDetail() { togglePopover() }
@@ -1080,6 +1084,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = error.localizedDescription
         alert.addButton(withTitle: "好")
         alert.runModal()
+    }
+
+    @objc private func menuOpenLog() {
+        let logURL = AppLogger.shared.logFileURL()
+        let dir = logURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: logURL.path) {
+            FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        }
+        NSWorkspace.shared.open(dir)
     }
 
     @objc private func menuAbout() {

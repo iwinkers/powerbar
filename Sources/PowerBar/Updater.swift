@@ -54,12 +54,17 @@ final class UpdateChecker {
         req.timeoutInterval = 15
         task = URLSession.shared.dataTask(with: req) { data, _, error in
             DispatchQueue.main.async {
-                if let error = error { completion(.failure(error)); return }
+                if let error = error {
+                    AppLogger.shared.error("检查更新失败：\(error.localizedDescription)")
+                    completion(.failure(error)); return
+                }
                 guard let data = data,
                       let release = try? JSONDecoder().decode(RemoteRelease.self, from: data),
                       URL(string: release.dmg) != nil else {
+                    AppLogger.shared.error("检查更新：清单解析失败")
                     completion(.failure(UpdateError.badResponse)); return
                 }
+                AppLogger.shared.update("检查更新成功：最新 v\(release.version)")
                 completion(.success(release))
             }
         }
@@ -77,6 +82,8 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
 
     private static let appPath = "/Applications/小电表.app"
     private static let binaryName = "PowerBar"
+    /// 旧版备份目录（用户态），替换失败时据此回滚
+    private static let backupAppPath = NSHomeDirectory() + "/Library/Application Support/PowerBar/backup/小电表.app"
 
     private var session: URLSession?
     private var release: RemoteRelease?
@@ -86,6 +93,9 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
     private var cancelButton: NSButton?
     private var running = false
     private var cancelled = false
+    private var resumeData: Data?
+    private var retryCount = 0
+    private let maxRetries = 3
 
     var isRunning: Bool { running }
 
@@ -94,16 +104,30 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         running = true
         cancelled = false
         release = rel
+        retryCount = 0
+        resumeData = nil
+        AppLogger.shared.update("开始下载 v\(rel.version)")
         showLoading("正在下载 v\(rel.version)…")
-        guard let url = URL(string: rel.dmg) else {
-            fail("下载地址无效"); return
-        }
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 30
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         let s = URLSession(configuration: cfg, delegate: self, delegateQueue: .main)
         session = s
-        s.downloadTask(with: url).resume()
+        startDownload()
+    }
+
+    /// 首次下载或续传：有断点数据用 resumeData 续传，否则从头下载
+    private func startDownload() {
+        guard let rel = release, let url = URL(string: rel.dmg) else {
+            fail("下载地址无效"); return
+        }
+        let task: URLSessionDownloadTask
+        if let rd = resumeData {
+            task = session!.downloadTask(withResumeData: rd)
+        } else {
+            task = session!.downloadTask(with: url)
+        }
+        task.resume()
     }
 
     // MARK: 进度窗
@@ -188,6 +212,7 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
     }
 
     private func fail(_ message: String) {
+        AppLogger.shared.error("更新失败：\(message)")
         running = false
         cancelled = false
         session = nil
@@ -215,22 +240,41 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
+        resumeData = nil
+        retryCount = 0
         let dmgPath = NSTemporaryDirectory() + "powerbar-update.dmg"
         try? FileManager.default.removeItem(atPath: dmgPath)
         do {
             try FileManager.default.moveItem(at: location, to: URL(fileURLWithPath: dmgPath))
         } catch {
+            AppLogger.shared.error("安装包保存失败：\(error.localizedDescription)")
             fail("保存安装包失败：\(error.localizedDescription)")
             return
         }
+        AppLogger.shared.update("安装包下载完成，开始校验安装")
         loadingLabel?.stringValue = "正在校验安装包…"
         setProgress(1)
         install(dmgPath: dmgPath)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error, running, !cancelled {
-            fail("下载中断：\(error.localizedDescription)")
+        guard running, !cancelled else { return }
+        guard let error = error else { return }
+        // 取回断点续传数据（服务端不支持 Range 时退化为从头下载）
+        if let rd = (error as NSError).userInfo["NSURLSessionDownloadTaskResumeData"] as? Data {
+            resumeData = rd
+        }
+        guard retryCount < maxRetries else {
+            AppLogger.shared.error("更新下载失败（已重试 \(maxRetries) 次）：\(error.localizedDescription)")
+            fail("下载中断（已重试 \(maxRetries) 次）：\(error.localizedDescription)")
+            return
+        }
+        retryCount += 1
+        let backoff = [1, 2, 4][min(retryCount, 3) - 1]
+        AppLogger.shared.update("下载中断，第 \(retryCount)/\(maxRetries) 次重试（\(backoff)s 后）：\(error.localizedDescription)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(backoff)) { [weak self] in
+            guard let self, self.running, !self.cancelled else { return }
+            self.startDownload()
         }
     }
 
@@ -280,6 +324,12 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
             fail("复制安装包内容失败")
             return
         }
+        let signStatus = runTool("/usr/bin/codesign", ["--verify", "--deep", "--strict", stagedApp])
+        guard signStatus == 0 else {
+            AppLogger.shared.error("安装包签名校验失败 codesign \(signStatus)")
+            fail("安装包签名校验未通过（codesign \(signStatus)）")
+            return
+        }
 
         // 校验解出来的版本号确实不低于当前版本
         let plistPath = stagedApp + "/Contents/Info.plist"
@@ -295,17 +345,44 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         let script = """
         #!/bin/sh
         exec >>/tmp/powerbar-update.log 2>&1
-        echo "=== 更新 $(date) ==="
+        echo "=== 更新 $(date) v\(rel.version) ==="
+        APP="\(Self.appPath)"
+        NEW="$APP.new"
+        BACKUP="$HOME/Library/Application Support/PowerBar/backup/小电表.app"
         i=0
         while [ $i -lt 80 ]; do
           pgrep -f "\(Self.appPath)/Contents/MacOS/\(Self.binaryName)" >/dev/null || break
           sleep 0.25
           i=$((i+1))
         done
-        rm -rf "\(Self.appPath).new"
-        /usr/bin/ditto "\(stagedApp)" "\(Self.appPath).new" || { echo "复制失败"; exit 1; }
-        rm -rf "\(Self.appPath)"
-        mv "\(Self.appPath).new" "\(Self.appPath)" || exit 1
+        # 1) 备份当前旧版，供替换失败后回滚
+        rm -rf "$BACKUP"
+        mkdir -p "$(dirname "$BACKUP")"
+        if /usr/bin/ditto "$APP" "$BACKUP"; then
+          echo "旧版已备份"
+        else
+          echo "备份旧版失败，继续安装"
+        fi
+        # 2) 新包解包到 .new
+        rm -rf "$NEW"
+        if ! /usr/bin/ditto "\(stagedApp)" "$NEW"; then
+          echo "复制新包到 .new 失败"
+          exit 1
+        fi
+        # 3) 二次签名校验；失败则保留旧版不动
+        if ! /usr/bin/codesign --verify --deep --strict "$NEW" 2>/dev/null; then
+          echo "新包签名校验失败，保留旧版"
+          rm -rf "$NEW"
+          exit 2
+        fi
+        # 4) 替换：删旧 → 移新；失败用备份回滚
+        rm -rf "$APP"
+        if ! mv "$NEW" "$APP"; then
+          echo "替换失败，回滚到备份"
+          rm -rf "$APP"
+          [ -d "$BACKUP" ] && /usr/bin/ditto "$BACKUP" "$APP"
+          exit 3
+        fi
         /usr/bin/xattr -dr com.apple.quarantine "\(Self.appPath)" 2>/dev/null
         # 重新注册新包，避免 LaunchServices 仍指向被替换前的旧镜像
         /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R -trusted "\(Self.appPath)" 2>/dev/null || true

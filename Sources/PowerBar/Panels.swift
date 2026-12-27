@@ -193,6 +193,7 @@ struct MenuPanelView: View {
     let history: [(month: String, wh: Double)]
     let onToggleLogin: () -> Void
     let onCheckUpdate: () -> Void
+    let onShowLog: () -> Void
     let onAbout: () -> Void
     let onQuit: () -> Void
     let onResize: () -> Void
@@ -498,6 +499,7 @@ struct MenuPanelView: View {
 
             Toggle("开机自启动", isOn: Binding(get: { model.loginOn }, set: { _ in onToggleLogin() }))
             Button("检查更新") { onCheckUpdate() }
+            Button("打开日志") { onShowLog() }
             Toggle("自动更新", isOn: $model.autoUpdateEnabled)
 
             Button(action: onAbout) {

@@ -440,6 +440,9 @@ final class PowerModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.devices = merged
+                if merged.isEmpty && !previous.isEmpty {
+                    AppLogger.shared.warn("本轮未采集到任何设备电量（上一轮 \(previous.count) 台）")
+                }
                 SharedStore.save(BatterySnapshot(devices: merged, updatedAt: Date()))
                 if self.chargeNotifyEnabled {
                     self.evaluateChargeNotifications(merged)
@@ -488,11 +491,12 @@ final class PowerModel: ObservableObject {
         content.title = "充电已到 90%"
         content.body = "「\(d.name)」电量 \(level)%，及时拔掉充电器"
         content.sound = .default
+        AppLogger.shared.notify("充电已到 90%：「\(d.name)」\(level)%")
         let request = UNNotificationRequest(
             identifier: "charge90-\(d.id)-\(Int(Date().timeIntervalSince1970))",
             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
-            if let error = error { print("充电提醒推送失败：\(error)") }
+            if let error = error { AppLogger.shared.error("充电提醒推送失败：\(error)") }
         }
     }
 
@@ -521,11 +525,12 @@ final class PowerModel: ObservableObject {
         content.title = "电量不足 10%"
         content.body = "「\(d.name)」电量 \(level)%，及时充电"
         content.sound = .default
+        AppLogger.shared.notify("电量不足 10%：「\(d.name)」\(level)%")
         let request = UNNotificationRequest(
             identifier: "low10-\(d.id)-\(Int(Date().timeIntervalSince1970))",
             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
-            if let error = error { print("低电提醒推送失败：\(error)") }
+            if let error = error { AppLogger.shared.error("低电提醒推送失败：\(error)") }
         }
     }
 
@@ -556,11 +561,12 @@ final class PowerModel: ObservableObject {
         content.title = "外设电量不足 20%"
         content.body = "「\(d.name)」电量 \(level)%，及时充电"
         content.sound = .default
+        AppLogger.shared.notify("外设电量不足 20%：「\(d.name)」\(level)%")
         let request = UNNotificationRequest(
             identifier: "periph20-\(d.id)-\(Int(Date().timeIntervalSince1970))",
             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
-            if let error = error { print("外设低电提醒推送失败：\(error)") }
+            if let error = error { AppLogger.shared.error("外设低电提醒推送失败：\(error)") }
         }
     }
 
@@ -625,11 +631,12 @@ final class PowerModel: ObservableObject {
         content.title = title
         content.body = body
         content.sound = .default
+        AppLogger.shared.notify("\(title)：\(body)")
         let request = UNNotificationRequest(
             identifier: "sys-\(id)-\(Int(Date().timeIntervalSince1970))",
             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
-            if let error = error { print("阈值告警推送失败：\(error)") }
+            if let error = error { AppLogger.shared.error("阈值告警推送失败：\(error)") }
         }
     }
 
