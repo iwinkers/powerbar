@@ -399,10 +399,18 @@ final class VolumeEngine: NSObject, ObservableObject {
     private var listeners: [PropertyListener] = []
     private var timer: Timer?
     private var started = false
+    private var stopped = false
     private var rulesSaveWork: DispatchWorkItem?
 
     private var defaultUID: String?
     private var defaultRate: Double = 48_000
+
+    /// 进程枚举（CoreAudio 查询 / NSRunningApplication 回溯 / 取图标）放到后台串行队列，
+    /// 避免每秒一轮的枚举在主线程造成周期性掉帧；tap 的创建/销毁/增益仍留主线程。
+    private let enumQueue = DispatchQueue(label: "com.shaonian.powerbar.volume-enum", qos: .utility)
+    private var isEnumerating = false
+    private var enumDirty = false
+    private let genericIcon = NSWorkspace.shared.icon(for: .application)
 
     private let silentSuspendAfter: TimeInterval = 5
     private let missingGrace: TimeInterval = 3
@@ -439,6 +447,8 @@ final class VolumeEngine: NSObject, ObservableObject {
     }
 
     func stop() {
+        stopped = true
+        enumDirty = false
         rulesSaveWork?.cancel()
         saveRules()
         timer?.invalidate()
@@ -486,10 +496,30 @@ final class VolumeEngine: NSObject, ObservableObject {
 
     // MARK: 主循环
 
+    /// 主线程入口：刷新默认输出设备，随后把进程枚举派到后台队列；枚举结果回到主线程再接管 tap。
     func reconcile() {
         guard #available(macOS 14.2, *) else { return }
         refreshDefaultOutput()
-        let apps = enumerateApps()
+        if isEnumerating { enumDirty = true; return }
+        isEnumerating = true
+        enumQueue.async { [weak self] in
+            let apps = self?.enumerateApps() ?? []
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isEnumerating = false
+                self.applySnapshot(apps)
+                if self.enumDirty {
+                    self.enumDirty = false
+                    self.reconcile()
+                }
+            }
+        }
+    }
+
+    /// 主线程：应用后台枚举得到的应用快照，做列表 diff 与 tap 生命周期管理。
+    private func applySnapshot(_ apps: [AudioApp]) {
+        guard !stopped else { return }
+        guard #available(macOS 14.2, *) else { return }
         let ids = apps.map(\.id)
         let prevIds = self.apps.map(\.id)
         let listChanged = ids != prevIds || zip(apps, self.apps).contains { $0.name != $1.name || $0.isPlaying != $1.isPlaying }
@@ -582,7 +612,7 @@ final class VolumeEngine: NSObject, ObservableObject {
                 pid: owner.processIdentifier,
                 processes: [],
                 isPlaying: false,
-                icon: owner.icon ?? NSWorkspace.shared.icon(for: .application))
+                icon: owner.icon ?? genericIcon)
             app.processes.append(object)
             app.isPlaying = app.isPlaying || isRunning
             byApp[key] = app
