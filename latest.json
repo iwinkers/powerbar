@@ -1,8 +1,8 @@
 {
-  "version": "1.40.141",
-  "build": 208,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885764546994355.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.141/PowerBar-1.40.141.dmg",
-  "notes": "右键面板精简：提醒/告警、开机自启动、自动更新、检查更新与打开日志收进新增「设置」二级面板，主面板只留功能入口与退出。",
+  "version": "1.40.142",
+  "build": 209,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885765856740496.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.142/PowerBar-1.40.142.dmg",
+  "notes": "功能入口分组收纳：端口占用/能耗/磁盘/网络收进「资源监控」，网速测试/应用音量/锁定输入法/清洁键盘/接口设备收进「工具」下拉菜单，主面板进一步收窄。",
   "releasedAt": "2026-12-28"
 }

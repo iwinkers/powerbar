@@ -266,36 +266,18 @@ struct MenuPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            // 端口占用（置顶）：点击后在右侧弹出二级端口面板
-            Button {
-                onShowPorts()
-            } label: {
-                HStack(spacing: 8) {
-                    rowIcon("network")
-                    Text("端口占用")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onPortAnchor))
-            }
-            .buttonStyle(.plain)
-            .noFocusEffect()
-
-            // 能耗：点击后在右侧弹出二级面板，口径与端口占用一致
-            Button {
-                onShowTopApps()
+            // 资源监控：系统资源类二级面板收进下拉，二级浮层锚定本菜单行右侧
+            Menu {
+                Button { onShowPorts() } label: { Label("端口占用", systemImage: "network") }
+                Button { onShowTopApps() } label: { Label("能耗", systemImage: "gauge") }
+                Button { onShowDisk() } label: { Label("磁盘", systemImage: "internaldrive") }
+                Button { onShowNet() } label: { Label("网络", systemImage: "wifi") }
             } label: {
                 HStack(spacing: 8) {
                     rowIcon("gauge")
-                    Text("能耗")
+                    Text("资源监控")
                     Spacer()
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
@@ -303,20 +285,27 @@ struct MenuPanelView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onTopAppsAnchor))
+                .background(AnchorView(onAppear: { view in
+                    onPortAnchor(view); onTopAppsAnchor(view); onDiskAnchor(view); onNetAnchor(view)
+                }))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .buttonStyle(.plain)
             .noFocusEffect()
 
-            // 磁盘：点击后在右侧弹出磁盘活动二级面板，口径与能耗面板一致
-            Button {
-                onShowDisk()
+            // 工具：网速 / 音量 / 输入法 / 键盘 / 接口设备收进下拉，二级浮层锚定本菜单行右侧
+            Menu {
+                Button { onShowSpeed() } label: { Label("网速测试", systemImage: "speedometer") }
+                Button { onShowVolume() } label: { Label("应用音量", systemImage: "speaker.wave.2") }
+                Button { onShowInputLock() } label: { Label("锁定输入法", systemImage: "keyboard") }
+                Button { onShowCleanKeyboard() } label: { Label("清洁我的键盘", systemImage: "sparkles") }
+                Button { onShowDevices() } label: { Label("接口设备", systemImage: "cable.connector") }
             } label: {
                 HStack(spacing: 8) {
-                    rowIcon("internaldrive")
-                    Text("磁盘")
+                    rowIcon("wrench.and.screwdriver")
+                    Text("工具")
                     Spacer()
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
@@ -324,134 +313,11 @@ struct MenuPanelView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onDiskAnchor))
+                .background(AnchorView(onAppear: { view in
+                    onSpeedAnchor(view); onVolumeAnchor(view); onInputLockAnchor(view); onCleanKeyboardAnchor(view); onDeviceAnchor(view)
+                }))
             }
-            .buttonStyle(.plain)
-            .noFocusEffect()
-
-            // 网络：点击后在右侧弹出网络活动二级面板，口径与能耗面板一致
-            Button {
-                onShowNet()
-            } label: {
-                HStack(spacing: 8) {
-                    rowIcon("wifi")
-                    Text("网络")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onNetAnchor))
-            }
-            .buttonStyle(.plain)
-            .noFocusEffect()
-
-            // 网速测试：点击后在右侧弹出网速测试二级面板，口径与网络活动面板一致
-            Button {
-                onShowSpeed()
-            } label: {
-                HStack(spacing: 8) {
-                    rowIcon("speedometer")
-                    Text("网速测试")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onSpeedAnchor))
-            }
-            .buttonStyle(.plain)
-            .noFocusEffect()
-
-            // 应用音量：点击后在右侧弹出应用音量二级面板，口径与网速测试面板一致
-            Button {
-                onShowVolume()
-            } label: {
-                HStack(spacing: 8) {
-                    rowIcon("speaker.wave.2")
-                    Text("应用音量")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onVolumeAnchor))
-            }
-            .buttonStyle(.plain)
-            .noFocusEffect()
-
-            // 锁定输入法：点击后在右侧弹出锁定输入法二级面板，口径与应用音量面板一致
-            Button {
-                onShowInputLock()
-            } label: {
-                HStack(spacing: 8) {
-                    rowIcon("keyboard")
-                    Text("锁定输入法")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onInputLockAnchor))
-            }
-            .buttonStyle(.plain)
-            .noFocusEffect()
-
-            // 清洁我的键盘：点击后在右侧弹出清洁键盘二级面板，口径与锁定输入法面板一致
-            Button {
-                onShowCleanKeyboard()
-            } label: {
-                HStack(spacing: 8) {
-                    rowIcon("sparkles")
-                    Text("清洁我的键盘")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onCleanKeyboardAnchor))
-            }
-            .buttonStyle(.plain)
-            .noFocusEffect()
-
-            // 接口设备：点击后在右侧弹出接口与设备二级面板，口径与端口/能耗面板一致
-            Button {
-                onShowDevices()
-            } label: {
-                HStack(spacing: 8) {
-                    rowIcon("cable.connector")
-                    Text("接口设备")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onDeviceAnchor))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .buttonStyle(.plain)
             .noFocusEffect()
 
