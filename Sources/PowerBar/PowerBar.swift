@@ -2578,7 +2578,10 @@ struct MenuPanelView: View {
             Button {
                 onShowPorts()
             } label: {
-                HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "network")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Text("端口占用")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2598,7 +2601,10 @@ struct MenuPanelView: View {
             Button {
                 onShowTopApps()
             } label: {
-                HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "gauge")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Text("能耗")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2618,7 +2624,10 @@ struct MenuPanelView: View {
             Button {
                 onShowDisk()
             } label: {
-                HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "internaldrive")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Text("磁盘")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2638,7 +2647,10 @@ struct MenuPanelView: View {
             Button {
                 onShowNet()
             } label: {
-                HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "wifi")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Text("网络")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2658,7 +2670,10 @@ struct MenuPanelView: View {
             Button {
                 onShowSpeed()
             } label: {
-                HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "speedometer")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Text("网速测试")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2678,7 +2693,10 @@ struct MenuPanelView: View {
             Button {
                 onShowVolume()
             } label: {
-                HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "speaker.wave.2")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Text("应用音量")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2698,7 +2716,10 @@ struct MenuPanelView: View {
             Button {
                 onShowDevices()
             } label: {
-                HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "cable.connector")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Text("接口设备")
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -2718,7 +2739,7 @@ struct MenuPanelView: View {
                 ForEach(NewFileKind.allCases, id: \.self) { kind in
                     Button(kind.label) { onNewFile(kind) }
                 }
-            } label: { rowLabel("在桌面新建") }
+            } label: { rowLabel("在桌面新建", systemImage: "doc.badge.plus") }
             .frame(maxWidth: .infinity, alignment: .leading)
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -2730,7 +2751,7 @@ struct MenuPanelView: View {
                     ForEach(history, id: \.month) { row in
                         Button(row.month.replacingOccurrences(of: "-", with: " 年 ") + " 月 ≈ " + PowerModel.whText(row.wh)) {}
                     }
-                } label: { rowLabel("历史用电") }
+                } label: { rowLabel("历史用电", systemImage: "chart.bar.xaxis") }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .buttonStyle(.plain)
                 .noFocusEffect()
@@ -2764,7 +2785,7 @@ struct MenuPanelView: View {
                         }
                     }
                 }
-            } label: { rowLabel("小组件设备") }
+            } label: { rowLabel("小组件设备", systemImage: "square.grid.2x2") }
             .frame(maxWidth: .infinity, alignment: .leading)
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -2799,8 +2820,11 @@ struct MenuPanelView: View {
         .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 
-    private func rowLabel(_ text: String) -> some View {
-        HStack {
+    private func rowLabel(_ text: String, systemImage: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
             Text(text)
             Spacer()
             Image(systemName: "chevron.down")

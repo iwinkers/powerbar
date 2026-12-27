@@ -1,8 +1,8 @@
 {
-  "version": "1.40.125",
-  "build": 192,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885746607127639.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.125/PowerBar-1.40.125.dmg",
-  "notes": "菜单栏量柱标签改为处理器/内存/硬盘；右键菜单新增「应用音量」面板，可单独调节各发声应用的播放音量（0–100%，含静音）。",
+  "version": "1.40.126",
+  "build": 193,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885747202186324.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.126/PowerBar-1.40.126.dmg",
+  "notes": "右键面板各功能行补左侧系统图标，与右侧箭头对齐。",
   "releasedAt": "2026-12-28"
 }
