@@ -109,12 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var appearanceObservation: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: "com.shaonian.powerbar")
-            .filter { $0 != NSRunningApplication.current }
-        if !others.isEmpty {
-            NSApp.terminate(nil)
-            return
-        }
+        // 单实例由 main 入口的 flock 进程锁保证：拿不到锁的第二实例已直接退出，这里不再查包 terminate
 
         // 非正常退出检测：上一轮未走正常退出流程（崩溃/被杀/断电），记录一条便于事后排查
         let launchDefaults = UserDefaults.standard
@@ -161,53 +156,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         menuHost.view.layoutSubtreeIfNeeded()
         menuPopover.contentSize = menuHost.view.fittingSize
 
+        // 以下二级面板懒加载：启动时仅创建 popover/host 实例，不做视图布局与尺寸测量；
+        // 首次从对应菜单行展开时，各 toggle 函数会再重算 rootView / 布局 / contentSize，避免启动期主线程重复构建全部视图树。
+
         // 端口占用二级面板：从「端口占用」行右侧滑出
         portPopover = NSPopover()
         portPopover.behavior = .transient
         portHost = NSHostingController(rootView: makePortPanel())
         portPopover.contentViewController = portHost
-        portHost.view.layoutSubtreeIfNeeded()
-        portPopover.contentSize = portHost.view.fittingSize
 
         // 能耗二级面板：从对应菜单行右侧滑出
         powerPopover = NSPopover()
         powerPopover.behavior = .transient
         powerHost = NSHostingController(rootView: makeTopPanel())
         powerPopover.contentViewController = powerHost
-        powerHost.view.layoutSubtreeIfNeeded()
-        powerPopover.contentSize = powerHost.view.fittingSize
 
         // 磁盘活动二级面板：从「磁盘」行右侧滑出
         diskPopover = NSPopover()
         diskPopover.behavior = .transient
         diskHost = NSHostingController(rootView: makeDiskPanel())
         diskPopover.contentViewController = diskHost
-        diskHost.view.layoutSubtreeIfNeeded()
-        diskPopover.contentSize = diskHost.view.fittingSize
 
         // 网络活动二级面板：从「网络」行右侧滑出
         netPopover = NSPopover()
         netPopover.behavior = .transient
         netHost = NSHostingController(rootView: makeNetPanel())
         netPopover.contentViewController = netHost
-        netHost.view.layoutSubtreeIfNeeded()
-        netPopover.contentSize = netHost.view.fittingSize
 
         // 接口与设备二级面板：从「接口设备」行右侧滑出
         devicePopover = NSPopover()
         devicePopover.behavior = .transient
         deviceHost = NSHostingController(rootView: makeDevicePanel())
         devicePopover.contentViewController = deviceHost
-        deviceHost.view.layoutSubtreeIfNeeded()
-        devicePopover.contentSize = deviceHost.view.fittingSize
 
         // 网速测试二级面板：从「网速测试」行右侧滑出
         speedPopover = NSPopover()
         speedPopover.behavior = .transient
         speedHost = NSHostingController(rootView: makeSpeedPanel())
         speedPopover.contentViewController = speedHost
-        speedHost.view.layoutSubtreeIfNeeded()
-        speedPopover.contentSize = speedHost.view.fittingSize
 
         // 应用音量二级面板：从「应用音量」行右侧滑出
         volumePopover = NSPopover()
@@ -215,32 +201,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         volumePopover.delegate = self
         volumeHost = NSHostingController(rootView: makeVolumePanel())
         volumePopover.contentViewController = volumeHost
-        volumeHost.view.layoutSubtreeIfNeeded()
-        volumePopover.contentSize = volumeHost.view.fittingSize
 
         // 锁定输入法二级面板：从「锁定输入法」行右侧滑出
         inputLockPopover = NSPopover()
         inputLockPopover.behavior = .transient
         inputLockHost = NSHostingController(rootView: makeInputLockPanel())
         inputLockPopover.contentViewController = inputLockHost
-        inputLockHost.view.layoutSubtreeIfNeeded()
-        inputLockPopover.contentSize = inputLockHost.view.fittingSize
 
         // 清洁我的键盘二级面板：从「清洁我的键盘」行右侧滑出
         cleanKeyboardPopover = NSPopover()
         cleanKeyboardPopover.behavior = .transient
         cleanKeyboardHost = NSHostingController(rootView: makeCleanKeyboardPanel())
         cleanKeyboardPopover.contentViewController = cleanKeyboardHost
-        cleanKeyboardHost.view.layoutSubtreeIfNeeded()
-        cleanKeyboardPopover.contentSize = cleanKeyboardHost.view.fittingSize
 
         // 设置二级面板：从「设置」行右侧滑出
         settingsPopover = NSPopover()
         settingsPopover.behavior = .transient
         settingsHost = NSHostingController(rootView: makeSettingsPanel())
         settingsPopover.contentViewController = settingsHost
-        settingsHost.view.layoutSubtreeIfNeeded()
-        settingsPopover.contentSize = settingsHost.view.fittingSize
 
         inputLockManager.start()
         cleanKeyboardManager.start()

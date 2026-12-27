@@ -271,6 +271,11 @@ final class PowerModel: ObservableObject {
     private let maxSamples = 180
     private let defaults = UserDefaults.standard
 
+    /// 采样统计缓存：在 sample() 追加后重算一次，视图重绘直接读缓存，避免每次 body 都遍历 samples
+    private var cachedAvg: Double = 0
+    private var cachedPeak: Double = 0
+    private var cachedMin: Double = 0
+
     /// todayWh 归属的自然日（yyyy-MM-dd），用于跨天判断：跨过 0 点先清零再积分
     private var energyDayStamp: String?
     /// 电量写盘节流计数：攒够若干次采样才落盘一次，退出/休眠由 flushEnergyNow 兜底
@@ -279,8 +284,9 @@ final class PowerModel: ObservableObject {
     private let probeQueue = DispatchQueue(label: "com.shaonian.powerbar.probe", qos: .utility)
     /// 历史电量键回收节流时间戳（每天一次）
     private var lastPurgeTick = Date(timeIntervalSince1970: 0)
-    /// 月度/历史汇总缓存：避免面板每次重绘都全量遍历 UserDefaults；数据落盘/回收/跨天后失效
-    private var cachedMonthWh: Double?
+    /// 月度/历史汇总缓存：避免面板每次重绘都全量遍历 UserDefaults；跨天/回收才失效。
+    /// 月度缓存剥离今日键（今日部分由 todayWh 实时叠加），今日电量落盘节流不再清缓存。
+    private var cachedMonthBeforeToday: Double?
     private var cachedHistory: [(month: String, wh: Double)]?
 
     private static let dayFormatter: DateFormatter = {
@@ -798,6 +804,7 @@ final class PowerModel: ObservableObject {
 
         samples.append(reading.value)
         if samples.count > maxSamples { samples.removeFirst(samples.count - maxSamples) }
+        recomputeSampleStats()
 
         // 累计电量（按两次采样间隔积分）
         let now = Date()
@@ -838,15 +845,22 @@ final class PowerModel: ObservableObject {
     }
 
     /// 最近一分钟窗口（按采样间隔换算条数）
-    var averageWatts: Double {
-        guard !samples.isEmpty else { return 0 }
+    var averageWatts: Double { cachedAvg }
+    var peakWatts: Double { cachedPeak }
+    var minWatts: Double { cachedMin }
+
+    /// 采样追加 / 滑窗后重算一次平均、高峰、最低，结果存缓存供视图读取
+    private func recomputeSampleStats() {
+        guard !samples.isEmpty else {
+            cachedAvg = 0; cachedPeak = 0; cachedMin = 0
+            return
+        }
         let count = max(1, Int((60.0 / interval).rounded()))
         let tail = samples.suffix(count)
-        return tail.reduce(0, +) / Double(tail.count)
+        cachedAvg = tail.reduce(0, +) / Double(tail.count)
+        cachedPeak = samples.max() ?? 0
+        cachedMin = samples.min() ?? 0
     }
-
-    var peakWatts: Double { samples.max() ?? 0 }
-    var minWatts: Double { samples.min() ?? 0 }
 
     // MARK: 今日电量持久化
 
@@ -897,7 +911,7 @@ final class PowerModel: ObservableObject {
 
     private func saveTodayEnergy() {
         defaults.set(todayWh, forKey: energyKey)
-        invalidateEnergyCache()
+        // 今日电量已由 monthWh 实时叠加 todayWh，落盘节流不清月度/历史缓存，避免反复全量遍历
     }
 
     /// 强制把今日电量落盘（退出 / 休眠前调用，避免节流窗口内累计值丢失）
@@ -915,16 +929,18 @@ final class PowerModel: ObservableObject {
 
     var todayWhText: String { Self.whText(todayWh) }
 
-    /// 本月累计：把 energy.yyyy-MM-dd 里属于当前月份、且不早于统计起始月份的记录加起来（带缓存）
+    /// 本月累计：本月各天已落盘电量（不含今日键，今日用 todayWh 实时叠加）+ 今日累计（带缓存）
     var monthWh: Double {
-        if let cached = cachedMonthWh { return cached }
+        if let cached = cachedMonthBeforeToday { return cached + todayWh }
         let prefix = "energy." + Self.monthFormatter.string(from: Date())
+        let todayKey = energyKey
         var sum = 0.0
         for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) && Self.isWithinEnergyRange(key) {
+            if key == todayKey { continue }   // 今日未满月，统一由 todayWh 叠加，避免与持久化今日键重复
             sum += defaults.double(forKey: key)
         }
-        cachedMonthWh = sum
-        return sum
+        cachedMonthBeforeToday = sum
+        return sum + todayWh
     }
 
     var monthWhText: String { Self.whText(monthWh) }
@@ -944,9 +960,9 @@ final class PowerModel: ObservableObject {
         return Array(result.prefix(limit))
     }
 
-    /// 电量汇总缓存失效：今日电量落盘、历史键回收、跨天重置后调用
+    /// 电量汇总缓存失效：跨天重置、历史键回收、起始月份剔除后调用
     private func invalidateEnergyCache() {
-        cachedMonthWh = nil
+        cachedMonthBeforeToday = nil
         cachedHistory = nil
     }
 }

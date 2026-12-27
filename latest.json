@@ -1,8 +1,8 @@
 {
-  "version": "1.40.145",
-  "build": 212,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885769240854570.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.145/PowerBar-1.40.145.dmg",
-  "notes": "通知去重标记改为内存懒加载、变化时即时落盘，省去周期性偏好读写；网络计数器按 64 位累计处理 32 位回绕、负差钳零；设备采集超 90 秒兜底时记录告警日志；启动检测上次是否正常退出并留痕。",
+  "version": "1.40.146",
+  "build": 213,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885770299669818.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.146/PowerBar-1.40.146.dmg",
+  "notes": "日志格式化器复用，不再每条新建日期格式化器；采样均值/峰值/最低改为增量缓存，减少重绘遍历；更新安装解压、签名、版本比对移入后台队列，不阻塞主线程；二级面板启动期懒加载、延后布局；月度电量汇总缓存收敛，今日部分实时叠加；离线外设连续离线多轮后衰减剔除，重新枚举恢复；子进程错误输出并发读取，避免管道缓冲阻塞；idevice.log 超限轮转保留一份；单实例改用 flock 文件锁，替代旧同名进程查询竞态判断。",
   "releasedAt": "2026-12-28"
 }

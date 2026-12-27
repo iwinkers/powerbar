@@ -16,12 +16,18 @@ enum IDeviceCollector {
     }()
 
     private static let defaultsUDIDsKey = "powerbar.knownIDeviceUDIDs"
+    /// 各 UDID 连续离线轮次计数（UDID → 未读到次数），超过阈值即从缓存剔除，避免长期离线设备拖慢每轮串行采集
+    private static let defaultsStreakKey = "powerbar.iDeviceMissStreak"
+    /// 连续多少轮未读到即剔除该缓存 UDID（每轮 120s，8 轮约 16 分钟宽限）
+    private static let missLimit = 8
 
     private static let logURL: URL = {
         let dir = NSHomeDirectory() + "/Library/Application Support/PowerBar"
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return URL(fileURLWithPath: dir).appendingPathComponent("idevice.log")
     }()
+    private static let rotatedLogURL = logURL.deletingLastPathComponent().appendingPathComponent("idevice.log.1")
+    private static let maxLogBytes: UInt64 = 512 * 1024
 
     // MARK: - 采集入口
 
@@ -33,10 +39,11 @@ enum IDeviceCollector {
 
         let live = enumerateUDIDs(flag: "-n") + enumerateUDIDs(flag: "-l")
         let persisted = Set(UserDefaults.standard.stringArray(forKey: defaultsUDIDsKey) ?? [])
+        let streak = UserDefaults.standard.dictionary(forKey: defaultsStreakKey) as? [String: Int] ?? [:]
         let candidates = Set(live).union(persisted)
 
         var result: [BatteryDevice] = []
-        var learned: [String] = []
+        var seen: Set<String> = []
 
         for udid in candidates {
             // 连接预热：让设备挂到 usbmuxd；同时拿到配对 Watch 的输出
@@ -46,7 +53,7 @@ enum IDeviceCollector {
             let enumerated = Set(enumerateUDIDs(flag: "-n") + enumerateUDIDs(flag: "-l"))
             if let device = readDevice(udid: udid, binDir: binDir, enumerated: enumerated) {
                 result.append(device)
-                learned.append(udid)
+                seen.insert(udid)
             }
 
             // 从 iPhone 侧读取配对的 Apple Watch
@@ -55,8 +62,30 @@ enum IDeviceCollector {
             }
         }
 
-        UserDefaults.standard.set(Array(persisted.union(learned)), forKey: defaultsUDIDsKey)
-        log("collect: live=\(Set(live)) persisted=\(persisted.count) learned=\(learned) result=\(result.map { "\($0.name)(\($0.kind.rawValue), \(String(describing: $0.level)))" })")
+        // 离线衰减：本轮读到的 UDID 计数清零保留；未读到的累计，超阈值剔除；实时枚举到的设备重新纳入
+        var nextPersisted: [String] = []
+        var nextStreak: [String: Int] = [:]
+        for udid in persisted {
+            if seen.contains(udid) {
+                nextPersisted.append(udid)
+                nextStreak[udid] = 0
+            } else {
+                let s = (streak[udid] ?? 0) + 1
+                if s < missLimit {
+                    nextPersisted.append(udid)
+                    nextStreak[udid] = s
+                } else {
+                    log("collect: 连续 \(missLimit) 轮离线，剔除缓存 UDID \(udid.prefix(8))")
+                }
+            }
+        }
+        for udid in live where !seen.contains(udid) && !nextPersisted.contains(udid) {
+            nextPersisted.append(udid)
+            nextStreak[udid] = 0
+        }
+        UserDefaults.standard.set(nextPersisted, forKey: defaultsUDIDsKey)
+        UserDefaults.standard.set(nextStreak, forKey: defaultsStreakKey)
+        log("collect: live=\(Set(live)) persisted=\(persisted.count) kept=\(nextPersisted.count) result=\(result.map { "\($0.name)(\($0.kind.rawValue), \(String(describing: $0.level)))" })")
         return result
     }
 
@@ -153,6 +182,10 @@ enum IDeviceCollector {
         let errPipe = Pipe()
         task.standardOutput = pipe
         task.standardError = errPipe
+        // stderr 独立并发读取，避免错误输出塞满管道缓冲区导致等待 stdout 死锁
+        DispatchQueue.global(qos: .utility).async {
+            _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+        }
 
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(timeout)) {
             if task.isRunning { task.terminate() }
@@ -164,21 +197,37 @@ enum IDeviceCollector {
             return nil
         }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        _ = errPipe.fileHandleForReading.readDataToEndOfFile()
         return String(decoding: data, as: UTF8.self)
     }
 
     private static func log(_ message: String) {
         let line = "[\(Date())] \(message)\n"
         guard let data = line.data(using: .utf8) else { return }
-        if FileManager.default.fileExists(atPath: logURL.path) {
-            if let fh = try? FileHandle(forWritingTo: logURL) {
-                fh.seekToEndOfFile()
-                fh.write(data)
-                fh.closeFile()
+        do {
+            // 超 512KB 轮转保留一份 .1，避免只增不减
+            if let size = fileSize(logURL), size + UInt64(data.count) > maxLogBytes {
+                try? FileManager.default.removeItem(at: rotatedLogURL)
+                if FileManager.default.fileExists(atPath: logURL.path) {
+                    try FileManager.default.moveItem(at: logURL, to: rotatedLogURL)
+                }
             }
-        } else {
-            try? data.write(to: logURL)
+            if FileManager.default.fileExists(atPath: logURL.path) {
+                if let fh = try? FileHandle(forWritingTo: logURL) {
+                    fh.seekToEndOfFile()
+                    fh.write(data)
+                    fh.closeFile()
+                }
+            } else {
+                try data.write(to: logURL)
+            }
+        } catch {
+            // 日志自身失败静默忽略，避免回写死循环
         }
+    }
+
+    private static func fileSize(_ url: URL) -> UInt64? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? NSNumber else { return nil }
+        return UInt64(size.uint64Value)
     }
 }

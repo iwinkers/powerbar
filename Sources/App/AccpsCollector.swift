@@ -84,6 +84,10 @@ enum AccpsCollector {
         let errPipe = Pipe()
         task.standardOutput = pipe
         task.standardError = errPipe
+        // stderr 独立并发读取，避免错误输出塞满管道缓冲区导致等待 stdout 死锁
+        DispatchQueue.global(qos: .utility).async {
+            _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+        }
 
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(6)) {
             if task.isRunning { task.terminate() }
@@ -94,7 +98,6 @@ enum AccpsCollector {
             return nil
         }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        _ = errPipe.fileHandleForReading.readDataToEndOfFile()
         return String(decoding: data, as: UTF8.self)
     }
 }

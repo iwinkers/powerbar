@@ -303,43 +303,56 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         // 进入解压/替换阶段后禁止取消，避免中途覆盖安装包
         cancelButton?.isEnabled = false
         loadingLabel?.stringValue = "正在解压安装包…"
-        let st = runTool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-quiet", "-mountpoint", mountPoint, dmgPath])
-        guard st == 0 else {
-            fail("无法挂载安装包（hdiutil \(st)）")
-            return
-        }
 
-        let items = (try? FileManager.default.contentsOfDirectory(atPath: mountPoint)) ?? []
-        guard let appName = items.first(where: { $0.hasSuffix(".app") }) else {
-            runTool("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"])
-            fail("安装包里没有找到 App")
-            return
-        }
+        // 挂载 / 解压 / 签名校验 / 版本比对均派到后台队列，避免 hdiutil/ditto/codesign 阻塞主线程
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self else { return }
 
-        let srcApp = mountPoint + "/" + appName
-        let stagedApp = stage + "/" + appName
-        let copyStatus = runTool("/usr/bin/ditto", [srcApp, stagedApp])
-        runTool("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"])
-        guard copyStatus == 0 else {
-            fail("复制安装包内容失败")
-            return
-        }
-        let signStatus = runTool("/usr/bin/codesign", ["--verify", "--deep", "--strict", stagedApp])
-        guard signStatus == 0 else {
-            AppLogger.shared.error("安装包签名校验失败 codesign \(signStatus)")
-            fail("安装包签名校验未通过（codesign \(signStatus)）")
-            return
-        }
+            let st = self.runTool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-quiet", "-mountpoint", mountPoint, dmgPath])
+            guard st == 0 else {
+                DispatchQueue.main.async { self.fail("无法挂载安装包（hdiutil \(st)）") }
+                return
+            }
 
-        // 校验解出来的版本号确实不低于当前版本
-        let plistPath = stagedApp + "/Contents/Info.plist"
-        let stagedVersion = (NSDictionary(contentsOfFile: plistPath)?["CFBundleShortVersionString"] as? String) ?? ""
-        let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        guard !stagedVersion.isEmpty, !versionNewer(currentVersion, than: stagedVersion) else {
-            fail("安装包版本校验未通过（包内 v\(stagedVersion.isEmpty ? "未知" : stagedVersion)）")
-            return
-        }
+            let items = (try? FileManager.default.contentsOfDirectory(atPath: mountPoint)) ?? []
+            guard let appName = items.first(where: { $0.hasSuffix(".app") }) else {
+                self.runTool("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"])
+                DispatchQueue.main.async { self.fail("安装包里没有找到 App") }
+                return
+            }
 
+            let srcApp = mountPoint + "/" + appName
+            let stagedApp = stage + "/" + appName
+            let copyStatus = self.runTool("/usr/bin/ditto", [srcApp, stagedApp])
+            self.runTool("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"])
+            guard copyStatus == 0 else {
+                DispatchQueue.main.async { self.fail("复制安装包内容失败") }
+                return
+            }
+            let signStatus = self.runTool("/usr/bin/codesign", ["--verify", "--deep", "--strict", stagedApp])
+            guard signStatus == 0 else {
+                AppLogger.shared.error("安装包签名校验失败 codesign \(signStatus)")
+                DispatchQueue.main.async { self.fail("安装包签名校验未通过（codesign \(signStatus)）") }
+                return
+            }
+
+            // 校验解出来的版本号确实不低于当前版本
+            let plistPath = stagedApp + "/Contents/Info.plist"
+            let stagedVersion = (NSDictionary(contentsOfFile: plistPath)?["CFBundleShortVersionString"] as? String) ?? ""
+            let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+            guard !stagedVersion.isEmpty, !versionNewer(currentVersion, than: stagedVersion) else {
+                DispatchQueue.main.async { self.fail("安装包版本校验未通过（包内 v\(stagedVersion.isEmpty ? "未知" : stagedVersion)）") }
+                return
+            }
+
+            DispatchQueue.main.async {
+                self.finishInstall(rel: rel, stagedApp: stagedApp, stage: stage, dmgPath: dmgPath)
+            }
+        }
+    }
+
+    /// 脚本写入与进程重启在主线程收尾：后台校验通过后由 install 回调进入
+    private func finishInstall(rel: RemoteRelease, stagedApp: String, stage: String, dmgPath: String) {
         loadingLabel?.stringValue = "正在替换并重启…"
         let scriptPath = NSTemporaryDirectory() + "powerbar-update.sh"
         let script = """

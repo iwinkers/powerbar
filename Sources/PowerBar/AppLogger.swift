@@ -15,6 +15,14 @@ final class AppLogger {
     private let logFile: URL
     private let rotatedFile: URL
 
+    /// 仅在日志串行队列内访问，天然串行安全；复用避免每条日志新建 DateFormatter。
+    private let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
     private init() {
         let appSupport = FileManager.default
             .urls(for: .libraryDirectory, in: .userDomainMask)[0]
@@ -38,17 +46,11 @@ final class AppLogger {
     func flush() { queue.sync {} }
 
     private func write(_ level: Level, _ message: String) {
-        let line = Self.format(level: level, message: message)
-        queue.async { [weak self] in self?.append(line) }
+        queue.async { [weak self] in self?.append(level, message) }
     }
 
-    private static func format(level: Level, message: String) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return "[\(f.string(from: Date()))] [\(level.rawValue)] \(message)\n"
-    }
-
-    private func append(_ line: String) {
+    private func append(_ level: Level, _ message: String) {
+        let line = "[\(dateFormatter.string(from: Date()))] [\(level.rawValue)] \(message)\n"
         do {
             try FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
             if !FileManager.default.fileExists(atPath: logFile.path) {
