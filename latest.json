@@ -1,8 +1,8 @@
 {
-  "version": "1.40.121",
-  "build": 188,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885739306404915.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.121/PowerBar-1.40.121.dmg",
-  "notes": "右键面板新增「在桌面新建」子菜单：TXT / Word / Excel / PowerPoint 一键在桌面创建对应空白文件，重名自动追加序号。",
+  "version": "1.40.122",
+  "build": 189,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885740149381171.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.122/PowerBar-1.40.122.dmg",
+  "notes": "右键面板宽度改为贴合面板内最长内容自适应，去掉固定宽度与胶囊最小宽度，收窄多余留白。",
   "releasedAt": "2026-12-27"
 }

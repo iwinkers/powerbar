@@ -2581,7 +2581,7 @@ struct MenuPanelView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
-                .frame(minWidth: 150)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
@@ -2601,7 +2601,7 @@ struct MenuPanelView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
-                .frame(minWidth: 150)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
@@ -2621,7 +2621,7 @@ struct MenuPanelView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
-                .frame(minWidth: 150)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
@@ -2641,7 +2641,7 @@ struct MenuPanelView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
-                .frame(minWidth: 150)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
@@ -2661,7 +2661,7 @@ struct MenuPanelView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
-                .frame(minWidth: 150)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
@@ -2681,7 +2681,7 @@ struct MenuPanelView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
-                .frame(minWidth: 150)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
@@ -2754,6 +2754,7 @@ struct MenuPanelView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
             .padding(.vertical, 5)
@@ -2761,7 +2762,6 @@ struct MenuPanelView: View {
             Button("退出 小电表") { onQuit() }
         }
         .padding(16)
-        .frame(width: 320)
         .font(.system(size: 12.5))
         .background(LiquidGlassBackground(strength: model.glassStrength))
     }
@@ -2771,6 +2771,7 @@ struct MenuPanelView: View {
             Text(text)
             Spacer()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// 底部版本号行：小电表 1.40.9（build 76）
