@@ -264,6 +264,8 @@ final class PowerModel: ObservableObject {
 
     private let smc = SMCReader()
     private var timer: Timer?
+    /// 上次唤醒恢复定时器的时间戳：双唤醒通知在短时间内重复回调时，跳过重复采样积分
+    private var lastResumeAt = Date.distantPast
     private var batteryCollecting = false
     /// 本轮采集开始时间，用于上一轮疑似卡死时强制解除占用，避免永久阻塞后续刷新
     private var batteryCollectingSince: Date?
@@ -765,7 +767,12 @@ final class PowerModel: ObservableObject {
     func resumeTimers() {
         restart()
         startScheduler()
-        sample()
+        let now = Date()
+        // 距上次恢复过近（双唤醒通知重复回调）时跳过本轮采样，避免 todayWh 被重复积分
+        if now.timeIntervalSince(lastResumeAt) >= 0.5 {
+            lastResumeAt = now
+            sample()
+        }
     }
 
     private func refreshSource() {

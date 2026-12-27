@@ -50,7 +50,6 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
     private var failedCount = 0
     private var lastSent: [Int: Int64] = [:]
     private var lastError: Error?
-    private let stateLock = NSLock()
 
     private let downURL = "https://speed.cloudflare.com/__down?bytes=20000000"
     private let upURL = "https://speed.cloudflare.com/__up"
@@ -195,23 +194,17 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard stage == .download, !cancelled else { return }
-        stateLock.lock()
         totalBytes += Int64(data.count)
-        let total = totalBytes
-        stateLock.unlock()
-        updateSpeed(total: total, expected: downExpected)
+        updateSpeed(total: totalBytes, expected: downExpected)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
         guard stage == .upload, !cancelled else { return }
         let id = task.taskIdentifier
-        stateLock.lock()
         let prev = lastSent[id] ?? 0
         totalBytes += (totalBytesSent - prev)
         lastSent[id] = totalBytesSent
-        let total = totalBytes
-        stateLock.unlock()
-        updateSpeed(total: total, expected: upExpected)
+        updateSpeed(total: totalBytes, expected: upExpected)
     }
 
     private func updateSpeed(total: Int64, expected: Int64) {
@@ -257,7 +250,6 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
         case .download, .upload:
             let httpOk = http == 200
             let ok = error == nil && httpOk
-            stateLock.lock()
             if !ok {
                 failedCount += 1
                 if let e = error { lastError = e }
@@ -268,7 +260,6 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
             let total = totalBytes
             let totalTaskCount = tasks.count
             let errText = lastError.map(nsErrorText)
-            stateLock.unlock()
             guard finished >= totalTaskCount else { return }
             // 全部连接结束：全部失败才判定失败，部分成功则按成功贡献字节聚合
             if failed >= totalTaskCount {

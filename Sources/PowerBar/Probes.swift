@@ -442,38 +442,47 @@ enum DiskProbe {
 
 
 
+    // 格式化器在主线程视图路径串行使用，静态复用避免每次渲染新建 ByteCountFormatter / NumberFormatter
+    private static let decimalByteFormatter: ByteCountFormatter = {
+        let f = ByteCountFormatter()
+        f.countStyle = .decimal
+        f.includesUnit = true
+        f.isAdaptive = false
+        return f
+    }()
+    private static let binaryByteFormatter: ByteCountFormatter = {
+        let f = ByteCountFormatter()
+        f.countStyle = .binary
+        f.isAdaptive = false
+        return f
+    }()
+    private static let numberFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        return f
+    }()
+
     static func format(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = bytes >= 1_000_000_000 ? .useGB : .useMB
-        formatter.countStyle = .decimal
-        formatter.includesUnit = true
-        formatter.isAdaptive = false
-        return formatter.string(fromByteCount: bytes)
+        decimalByteFormatter.allowedUnits = bytes >= 1_000_000_000 ? .useGB : .useMB
+        return decimalByteFormatter.string(fromByteCount: bytes)
     }
 
     /// 大容量（TB / GB / MB 自适应）
     static func memoryString(_ bytes: UInt64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .binary
-        formatter.isAdaptive = false
-        formatter.allowedUnits = bytes >= 1_099_511_627_776 ? .useTB : .useGB
-        return formatter.string(fromByteCount: Int64(min(bytes, UInt64(Int64.max))))
+        binaryByteFormatter.allowedUnits = bytes >= 1_099_511_627_776 ? .useTB : .useGB
+        return binaryByteFormatter.string(fromByteCount: Int64(min(bytes, UInt64(Int64.max))))
     }
 
     static func size(_ bytes: UInt64) -> String {
         let value = Int64(min(bytes, UInt64(Int64.max)))
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .decimal
-        formatter.includesUnit = true
-        formatter.isAdaptive = false
         if value >= 1_000_000_000_000 {
-            formatter.allowedUnits = .useTB
+            decimalByteFormatter.allowedUnits = .useTB
         } else if value >= 1_000_000_000 {
-            formatter.allowedUnits = .useGB
+            decimalByteFormatter.allowedUnits = .useGB
         } else {
-            formatter.allowedUnits = .useMB
+            decimalByteFormatter.allowedUnits = .useMB
         }
-        return formatter.string(fromByteCount: value)
+        return decimalByteFormatter.string(fromByteCount: value)
     }
 
     /// 读写速度
@@ -486,9 +495,7 @@ enum DiskProbe {
     }
 
     static func number(_ value: UInt64) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+        numberFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 
 }

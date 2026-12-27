@@ -644,8 +644,29 @@ private struct AnchorView: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
-/// 端口占用右侧二级面板：按应用分组，同应用端口号流式排列、每行右对齐，一行放不下自动换行
+/// 榜单行应用图标：有图标按圆角裁切，无图标用兜底圆角块 + 系统符号
+struct AppIconView: View {
+    let icon: NSImage?
+    let symbol: String?
 
+    var body: some View {
+        if let icon {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 22, height: 22)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        } else {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.secondary.opacity(0.22))
+                .frame(width: 22, height: 22)
+                .overlay(
+                    Image(systemName: symbol ?? "questionmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                )
+        }
+    }
+}
 
 /// 端口占用右侧二级面板：按应用分组，同应用端口号流式排列、每行右对齐，一行放不下自动换行
 struct PortSidePanelView: View {
@@ -675,7 +696,7 @@ struct PortSidePanelView: View {
                 Divider()
                 ForEach(rows) { row in
                     HStack(alignment: .center, spacing: 9) {
-                        appIcon(row.icon, symbol: row.symbol)
+                        AppIconView(icon: row.icon, symbol: row.symbol)
                         Text(row.name)
                             .font(.system(size: 12.5, design: .rounded))
                             .lineLimit(1)
@@ -690,24 +711,6 @@ struct PortSidePanelView: View {
         .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 
-    @ViewBuilder
-    private func appIcon(_ icon: NSImage?, symbol: String?) -> some View {
-        if let icon {
-            Image(nsImage: icon)
-                .resizable()
-                .frame(width: 22, height: 22)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.secondary.opacity(0.22))
-                .frame(width: 22, height: 22)
-                .overlay(
-                    Image(systemName: symbol ?? "questionmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                )
-        }
-    }
 }
 
 /// 能耗前 10 二级面板：表头「对能耗的影响」，图标 → 应用名 → 右侧能耗分（相对分值，不写单位），口径与端口面板一致
@@ -737,7 +740,7 @@ struct TopAppSidePanelView: View {
                 Divider()
                 ForEach(model.topApps) { row in
                     HStack(alignment: .center, spacing: 9) {
-                        appIcon(row.icon, symbol: row.symbol)
+                        AppIconView(icon: row.icon, symbol: row.symbol)
                         Text(row.name)
                             .font(.system(size: 12.5, design: .rounded))
                             .lineLimit(1)
@@ -755,24 +758,6 @@ struct TopAppSidePanelView: View {
         .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 
-    @ViewBuilder
-    private func appIcon(_ icon: NSImage?, symbol: String?) -> some View {
-        if let icon {
-            Image(nsImage: icon)
-                .resizable()
-                .frame(width: 22, height: 22)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.secondary.opacity(0.22))
-                .frame(width: 22, height: 22)
-                .overlay(
-                    Image(systemName: symbol ?? "questionmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                )
-        }
-    }
 }
 
 /// 通用活动二级面板（磁盘/网络）：表头「磁盘活动/网络活动」，图标 → 应用名 → 右侧速率，口径与能耗面板一致
@@ -805,7 +790,7 @@ struct ActivitySidePanelView: View {
                 Divider()
                 ForEach(rows) { row in
                     HStack(alignment: .center, spacing: 9) {
-                        appIcon(row.icon, symbol: row.symbol)
+                        AppIconView(icon: row.icon, symbol: row.symbol)
                         Text(row.name)
                             .font(.system(size: 12.5, design: .rounded))
                             .lineLimit(1)
@@ -823,24 +808,6 @@ struct ActivitySidePanelView: View {
         .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 
-    @ViewBuilder
-    private func appIcon(_ icon: NSImage?, symbol: String?) -> some View {
-        if let icon {
-            Image(nsImage: icon)
-                .resizable()
-                .frame(width: 22, height: 22)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.secondary.opacity(0.22))
-                .frame(width: 22, height: 22)
-                .overlay(
-                    Image(systemName: symbol ?? "questionmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                )
-        }
-    }
 }
 
 /// 接口与设备二级面板：雷雳/USB/显示器/网口/打印机等外接设备，口径同左键原列表

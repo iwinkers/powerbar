@@ -142,7 +142,7 @@ final class InputLockManager: NSObject, ObservableObject {
 
     private func poll() {
         let trusted = AXIsProcessTrusted()
-        axTrusted = trusted
+        if axTrusted != trusted { axTrusted = trusted }
         guard enabled, !selectedID.isEmpty, let target = refs[selectedID] else { return }
         guard let currentRaw = TISCopyCurrentKeyboardInputSource() else { return }
         // Copy 接口返回 +1 引用，takeRetainedValue 交由 ARC 释放，避免输入源引用泄漏

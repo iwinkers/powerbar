@@ -175,7 +175,7 @@ enum IDeviceCollector {
 
     private static func run(path: String, arguments: [String], timeout: Int = 8) -> String? {
         let task = Process()
-        task.launchPath = path
+        task.executableURL = URL(fileURLWithPath: path)
         task.arguments = arguments
         let pipe = Pipe()
         let errPipe = Pipe()

@@ -602,12 +602,14 @@ final class VolumeEngine: NSObject, ObservableObject {
     private func enumerateApps() -> [AudioApp] {
         guard let objects = AudioObjectID.system.readList(kAudioHardwarePropertyProcessObjectList, of: AudioObjectID.self) else { return [] }
         var byApp: [String: AudioApp] = [:]
+        // 本轮枚举内 pid → 运行实例缓存：上溯链与相邻进程可能命中同一 pid，避免重复构造 NSRunningApplication
+        var appCache: [pid_t: NSRunningApplication] = [:]
 
         for object in objects {
             guard let pid = object.read(kAudioProcessPropertyPID, as: pid_t.self),
                   pid != ownPID, pid > 0, Self.belongsToUser(pid) else { continue }
             let isRunning = (object.read(kAudioProcessPropertyIsRunningOutput, as: UInt32.self) ?? 0) != 0
-            guard let owner = Self.owningApp(of: pid), Self.isVisibleUserApp(owner) else { continue }
+            guard let owner = Self.owningApp(of: pid, cache: &appCache), Self.isVisibleUserApp(owner) else { continue }
             let key = owner.bundleIdentifier ?? "pid:\(owner.processIdentifier)"
 
             var app = byApp[key] ?? AudioApp(
@@ -626,21 +628,23 @@ final class VolumeEngine: NSObject, ObservableObject {
         return byApp.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    private static func owningApp(of pid: pid_t) -> NSRunningApplication? {
-        if let r = responsiblePID(pid), r != pid, let app = userApp(r) { return app }
+    private static func owningApp(of pid: pid_t, cache: inout [pid_t: NSRunningApplication]) -> NSRunningApplication? {
+        if let r = responsiblePID(pid), r != pid, let app = userApp(r, cache: &cache) { return app }
         var current = pid
         for _ in 0..<8 {
-            if let app = userApp(current) { return app }
+            if let app = userApp(current, cache: &cache) { return app }
             guard let parent = parentPID(current), parent > 1, parent != current else { break }
             current = parent
         }
         return NSRunningApplication(processIdentifier: pid)
     }
 
-    private static func userApp(_ pid: pid_t) -> NSRunningApplication? {
+    private static func userApp(_ pid: pid_t, cache: inout [pid_t: NSRunningApplication]) -> NSRunningApplication? {
+        if let cached = cache[pid] { return cached }
         guard let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier != nil,
               app.activationPolicy != .prohibited,
               isVisibleUserApp(app) else { return nil }
+        cache[pid] = app
         return app
     }
 
