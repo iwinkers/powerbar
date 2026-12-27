@@ -1,8 +1,8 @@
 {
-  "version": "1.40.144",
-  "build": 211,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885768275195976.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.144/PowerBar-1.40.144.dmg",
-  "notes": "月度与历史电量汇总改为内存缓存复用，避免每次重绘全量遍历偏好；子进程探测补 5 秒超时与错误输出并发读取；设备快照无变化时跳过小组件刷新；CPU/内存标量值未变化不再触发重绘。",
+  "version": "1.40.145",
+  "build": 212,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885769240854570.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.145/PowerBar-1.40.145.dmg",
+  "notes": "通知去重标记改为内存懒加载、变化时即时落盘，省去周期性偏好读写；网络计数器按 64 位累计处理 32 位回绕、负差钳零；设备采集超 90 秒兜底时记录告警日志；启动检测上次是否正常退出并留痕。",
   "releasedAt": "2026-12-28"
 }

@@ -161,10 +161,16 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    /// 本次充电会话已提醒过的设备 id（拔充/离线后清除，下次充电可再次提醒）
+    /// 本次充电会话已提醒过的设备 id（拔充/离线后清除，下次充电可再次提醒）；内存懒加载，变化时即时落盘
+    private var notifiedChargeCache: Set<String>?
     private var notifiedChargeIDs: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "chargeNotifiedIDs") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "chargeNotifiedIDs") }
+        get {
+            if let c = notifiedChargeCache { return c }
+            let c = Set(UserDefaults.standard.stringArray(forKey: "chargeNotifiedIDs") ?? [])
+            notifiedChargeCache = c
+            return c
+        }
+        set { notifiedChargeCache = newValue; UserDefaults.standard.set(Array(newValue), forKey: "chargeNotifiedIDs") }
     }
 
     /// 电量低于 10% 及时充电提醒开关，持久化到本机，默认开启
@@ -184,10 +190,16 @@ final class PowerModel: ObservableObject {
     /// 开机自启动状态镜像（注册/注销后由控制器刷新），供右键面板开关实时回显
     @Published var loginOn: Bool = false
 
-    /// 本次低电会话已提醒过的设备 id（电量回升/开始充电后清除，下次低电可再次提醒）
+    /// 本次低电会话已提醒过的设备 id（电量回升/开始充电后清除，下次低电可再次提醒）；内存懒加载，变化时即时落盘
+    private var notifiedLowCache: Set<String>?
     private var notifiedLowIDs: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "lowNotifiedIDs") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "lowNotifiedIDs") }
+        get {
+            if let c = notifiedLowCache { return c }
+            let c = Set(UserDefaults.standard.stringArray(forKey: "lowNotifiedIDs") ?? [])
+            notifiedLowCache = c
+            return c
+        }
+        set { notifiedLowCache = newValue; UserDefaults.standard.set(Array(newValue), forKey: "lowNotifiedIDs") }
     }
 
     /// 键鼠 / 耳机 / 手表低电（低于 20%）提醒开关，持久化到本机，默认开启
@@ -197,10 +209,16 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    /// 本轮外设低电已提醒过的设备 id（回升到 25% 以上解除，下次低电可再次提醒）
+    /// 本轮外设低电已提醒过的设备 id（回升到 25% 以上解除，下次低电可再次提醒）；内存懒加载，变化时即时落盘
+    private var notifiedPeripheralCache: Set<String>?
     private var notifiedPeripheralIDs: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "peripheralNotifiedIDs") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "peripheralNotifiedIDs") }
+        get {
+            if let c = notifiedPeripheralCache { return c }
+            let c = Set(UserDefaults.standard.stringArray(forKey: "peripheralNotifiedIDs") ?? [])
+            notifiedPeripheralCache = c
+            return c
+        }
+        set { notifiedPeripheralCache = newValue; UserDefaults.standard.set(Array(newValue), forKey: "peripheralNotifiedIDs") }
     }
 
     /// 磁盘剩余 / 内存压力 / 温度阈值告警开关，持久化到本机，默认开启
@@ -210,10 +228,16 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    /// 本轮系统阈值告警已提醒过的标识（回到安全区间后解除，下次越界可再次提醒）
+    /// 本轮系统阈值告警已提醒过的标识（回到安全区间后解除，下次越界可再次提醒）；内存懒加载，变化时即时落盘
+    private var notifiedSystemAlertCache: Set<String>?
     private var notifiedSystemAlertIDs: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "systemAlertedIDs") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "systemAlertedIDs") }
+        get {
+            if let c = notifiedSystemAlertCache { return c }
+            let c = Set(UserDefaults.standard.stringArray(forKey: "systemAlertedIDs") ?? [])
+            notifiedSystemAlertCache = c
+            return c
+        }
+        set { notifiedSystemAlertCache = newValue; UserDefaults.standard.set(Array(newValue), forKey: "systemAlertedIDs") }
     }
 
     func format(_ value: Double) -> String {
@@ -434,6 +458,7 @@ final class PowerModel: ObservableObject {
         if batteryCollecting,
            let since = batteryCollectingSince,
            Date().timeIntervalSince(since) > 90 {
+            AppLogger.shared.warn("设备采集超过 90 秒未返回，强制解除占用（疑似蓝牙瞬断或子进程挂死）")
             batteryCollecting = false
             batteryCollectingSince = nil
         }

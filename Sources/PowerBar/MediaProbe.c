@@ -147,7 +147,8 @@ int pb_disk_info(const char *bsd, PBDiskInfo *out) {
 
 void pb_net_rate(double *upBytesPerSec, double *downBytesPerSec)
 {
-    static struct { char name[16]; uint32_t in; uint32_t out; int valid; } tab[PB_NET_MAX_IF];
+    // 网卡计数器是 32 位；保留上次原始值与 64 位累计基准，回绕时补 2^32，负差钳到 0
+    static struct { char name[16]; uint32_t lastIn; uint32_t lastOut; uint64_t cumIn; uint64_t cumOut; int valid; } tab[PB_NET_MAX_IF];
     static int tabCount = 0;
     static struct timeval lastT = {0, 0};
 
@@ -162,7 +163,7 @@ void pb_net_rate(double *upBytesPerSec, double *downBytesPerSec)
 
             const struct if_data *d = (const struct if_data *)p->ifa_data;
             uint32_t curIn = (uint32_t)d->ifi_ibytes;
-            uint32_t curOut = (uint32_t)d->ifi_obytes;   // 32 位计数器，按位取差可自动处理回绕
+            uint32_t curOut = (uint32_t)d->ifi_obytes;   // 32 位计数器，结合回绕补到 64 位累计
 
             int slot = -1;
             for (int i = 0; i < tabCount; i++) {
@@ -177,12 +178,24 @@ void pb_net_rate(double *upBytesPerSec, double *downBytesPerSec)
             if (slot < 0) continue;
 
             if (tab[slot].valid) {
-                down += (uint32_t)(curIn - tab[slot].in);
-                up += (uint32_t)(curOut - tab[slot].out);
+                uint64_t baseIn = tab[slot].cumIn - tab[slot].lastIn + curIn;
+                uint64_t baseOut = tab[slot].cumOut - tab[slot].lastOut + curOut;
+                // 32 位回绕一圈：新值小于上次原始值，累计基准补 2^32
+                if (curIn < tab[slot].lastIn) baseIn += 0x100000000ULL;
+                if (curOut < tab[slot].lastOut) baseOut += 0x100000000ULL;
+                int64_t dIn = (int64_t)(baseIn - tab[slot].cumIn);
+                int64_t dOut = (int64_t)(baseOut - tab[slot].cumOut);
+                down += dIn > 0 ? (uint64_t)dIn : 0;
+                up += dOut > 0 ? (uint64_t)dOut : 0;
+                tab[slot].cumIn = baseIn;
+                tab[slot].cumOut = baseOut;
+            } else {
+                tab[slot].cumIn = curIn;
+                tab[slot].cumOut = curOut;
+                tab[slot].valid = 1;
             }
-            tab[slot].in = curIn;
-            tab[slot].out = curOut;
-            tab[slot].valid = 1;
+            tab[slot].lastIn = curIn;
+            tab[slot].lastOut = curOut;
         }
         freeifaddrs(ifa);
     }

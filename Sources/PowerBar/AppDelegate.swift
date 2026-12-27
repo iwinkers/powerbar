@@ -116,6 +116,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return
         }
 
+        // 非正常退出检测：上一轮未走正常退出流程（崩溃/被杀/断电），记录一条便于事后排查
+        let launchDefaults = UserDefaults.standard
+        let hadLaunched = launchDefaults.bool(forKey: "pbHasLaunched")
+        let cleanExit = launchDefaults.bool(forKey: "pbCleanExit")
+        if hadLaunched && !cleanExit {
+            AppLogger.shared.warn("上次为非正常退出（崩溃/被杀/断电），本次启动恢复")
+        }
+        launchDefaults.set(true, forKey: "pbHasLaunched")
+        launchDefaults.set(false, forKey: "pbCleanExit")
+
         AppLogger.shared.info("小电表启动 v\(self.appVersion)")
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // 有 autosaveName 系统才会记住 ⌘ 拖动后的位置，否则每次启动都回到默认位置
@@ -1033,6 +1043,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        UserDefaults.standard.set(true, forKey: "pbCleanExit")
         model.flushEnergyNow()
         volumeEngine.stop()
         inputLockManager.stop()
