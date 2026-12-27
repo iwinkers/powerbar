@@ -596,7 +596,12 @@ final class PowerModel: ObservableObject {
         }
     }
 
-    private var netTimer: Timer?
+    /// 合并调度定时器：以 10s 为基础粒度，按各自到期时间戳触发网络 / 统计 / 磁盘 / 电量任务
+    private var schedulerTimer: Timer?
+    private var lastNetTick = Date()
+    private var lastStatsTick = Date()
+    private var lastDiskTick = Date()
+    private var lastBatteryTick = Date()
     var onTick: ((Double) -> Void)?
     var interval: TimeInterval = 10.0 {
         didSet { restart() }
@@ -652,6 +657,32 @@ final class PowerModel: ObservableObject {
         set { UserDefaults.standard.set(Array(newValue), forKey: "lowNotifiedIDs") }
     }
 
+    /// 键鼠 / 耳机 / 手表低电（低于 20%）提醒开关，持久化到本机，默认开启
+    @Published var peripheralNotifyEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(peripheralNotifyEnabled, forKey: "peripheralNotifyEnabled")
+        }
+    }
+
+    /// 本轮外设低电已提醒过的设备 id（回升到 25% 以上解除，下次低电可再次提醒）
+    private var notifiedPeripheralIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "peripheralNotifiedIDs") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "peripheralNotifiedIDs") }
+    }
+
+    /// 磁盘剩余 / 内存压力 / 温度阈值告警开关，持久化到本机，默认开启
+    @Published var systemAlertEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(systemAlertEnabled, forKey: "systemAlertEnabled")
+        }
+    }
+
+    /// 本轮系统阈值告警已提醒过的标识（回到安全区间后解除，下次越界可再次提醒）
+    private var notifiedSystemAlertIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "systemAlertedIDs") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "systemAlertedIDs") }
+    }
+
     func format(_ value: Double) -> String {
         String(format: precision.numberFormat, value) + " W"
     }
@@ -676,10 +707,9 @@ final class PowerModel: ObservableObject {
 
     private let smc = SMCReader()
     private var timer: Timer?
-    private var diskTimer: Timer?
-    private var statsTimer: Timer?
-    private var batteryTimer: Timer?
     private var batteryCollecting = false
+    /// 本轮采集开始时间，用于上一轮疑似卡死时强制解除占用，避免永久阻塞后续刷新
+    private var batteryCollectingSince: Date?
     private var lastSample: Date?
     private let maxSamples = 180
     private let defaults = UserDefaults.standard
@@ -700,6 +730,12 @@ final class PowerModel: ObservableObject {
         if let storedLow = UserDefaults.standard.object(forKey: "lowNotifyEnabled") as? Bool {
             lowNotifyEnabled = storedLow
         }
+        if let storedPeriph = UserDefaults.standard.object(forKey: "peripheralNotifyEnabled") as? Bool {
+            peripheralNotifyEnabled = storedPeriph
+        }
+        if let storedSys = UserDefaults.standard.object(forKey: "systemAlertEnabled") as? Bool {
+            systemAlertEnabled = storedSys
+        }
         autoUpdateEnabled = UserDefaults.standard.bool(forKey: "autoUpdate")
         loginOn = SMAppService.mainApp.status == .enabled
         requestNotificationAuthorization()
@@ -711,10 +747,7 @@ final class PowerModel: ObservableObject {
         refreshSystemStats()
         sample()
         restart()
-        startDiskTimer()
-        startStatsTimer()
-        startNetTimer()
-        startBatteryTimer()
+        startScheduler()
         refreshPortsIfNeeded()
         refreshNetPortsIfNeeded()
         refreshTopAppsIfNeeded()
@@ -749,6 +782,7 @@ final class PowerModel: ObservableObject {
             diskBaseline[current[index].id] = (snapshot.read, snapshot.write, now)
         }
         disks = current
+        evaluateSystemAlerts()
     }
 
     /// CPU / 内存占用，与硬盘同为每 1 分钟刷新
@@ -757,70 +791,85 @@ final class PowerModel: ObservableObject {
         let memory = SystemProbe.memory()
         memoryUsed = memory.used
         memoryTotal = memory.total
+        evaluateSystemAlerts()
     }
 
     /// 网络速率每 10 秒刷新一次：拿到的是这 10 秒的平均流量
-    private func startNetTimer() {
-        netTimer?.invalidate()
-        netTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            let net = SystemProbe.networkRate()
-            // 只有显示文本真的变了才发布 / 重绘，空闲时 0.0 MB/s 不会每秒重画菜单栏
-            let upText = self.netText(net.up)
-            let downText = self.netText(net.down)
-            var changed = false
-            if upText != self.netUpText {
-                self.netUp = net.up
-                changed = true
-            }
-            if downText != self.netDownText {
-                self.netDown = net.down
-                changed = true
-            }
-            if changed { self.onTick?(self.watts) }
+    /// 合并调度：10s 基础粒度，按各任务到期时间戳触发；统一挂 common mode，打开面板时也不停
+    private func startScheduler() {
+        schedulerTimer?.invalidate()
+        let now = Date()
+        lastNetTick = now
+        lastStatsTick = now
+        lastDiskTick = now
+        lastBatteryTick = now
+        schedulerTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            self?.schedulerTick()
         }
-        netTimer?.tolerance = 1.0
-        RunLoop.main.add(netTimer!, forMode: .common)   // 打开面板时也不停
+        schedulerTimer?.tolerance = 2.0
+        RunLoop.main.add(schedulerTimer!, forMode: .common)
     }
 
-    /// 硬盘容量与读写统计每 10 分钟刷新一次
-    private func startDiskTimer() {
-        diskTimer?.invalidate()
-        diskTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            self.refreshDisks()
-            self.onTick?(self.watts)   // 触发菜单栏重绘
+    private func schedulerTick() {
+        let now = Date()
+        if now.timeIntervalSince(lastNetTick) >= 10 {
+            lastNetTick = now
+            tickNetwork()
         }
-        RunLoop.main.add(diskTimer!, forMode: .common)
+        if now.timeIntervalSince(lastStatsTick) >= 60 {
+            lastStatsTick = now
+            tickStats()
+        }
+        if now.timeIntervalSince(lastDiskTick) >= 600 {
+            lastDiskTick = now
+            tickDisks()
+        }
+        if now.timeIntervalSince(lastBatteryTick) >= 120 {
+            lastBatteryTick = now
+            tickBattery()
+        }
     }
 
-    /// CPU / 内存每分钟刷新一次
-    private func startStatsTimer() {
-        statsTimer?.invalidate()
-        statsTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            self.refreshSystemStats()
-            self.onTick?(self.watts)
-        }
-        RunLoop.main.add(statsTimer!, forMode: .common)
+    /// 网络速率：只有显示文本真的变了才发布 / 重绘，空闲时 0.0 MB/s 不会重画菜单栏
+    private func tickNetwork() {
+        let net = SystemProbe.networkRate()
+        let upText = netText(net.up)
+        let downText = netText(net.down)
+        var changed = false
+        if upText != netUpText { netUp = net.up; changed = true }
+        if downText != netDownText { netDown = net.down; changed = true }
+        if changed { onTick?(watts) }
     }
 
-    /// 设备电量每 2 分钟刷新一次；采集含子进程，放后台线程避免阻塞主线程
-    private func startBatteryTimer() {
-        batteryTimer?.invalidate()
-        batteryTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
-            self?.refreshDevices()
-        }
-        RunLoop.main.add(batteryTimer!, forMode: .common)
+    private func tickStats() {
+        refreshSystemStats()
+        onTick?(watts)
+    }
+
+    private func tickDisks() {
+        refreshDisks()
+        onTick?(watts)
+    }
+
+    private func tickBattery() {
+        refreshDevices()
     }
 
     /// 采集设备电量并与旧快照合并：Apple 设备/本机/键鼠触控板耳机本次未采到时，宽限期内保留上次电量，
     /// 超时才置离线（--）；条目保留图标，不再断开即移除。结果写入本地快照备份。
     func refreshDevices() {
+        // 上一轮采集超过 90 秒未返回（蓝牙/子进程瞬断卡死），强制解除占用，避免后续轮次一直被跳过
+        if batteryCollecting,
+           let since = batteryCollectingSince,
+           Date().timeIntervalSince(since) > 90 {
+            batteryCollecting = false
+            batteryCollectingSince = nil
+        }
         guard !batteryCollecting else { return }
         batteryCollecting = true
+        batteryCollectingSince = Date()
         let previous = devices
-        DispatchQueue.global().async { [weak self] in
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             let fresh = BatteryCollector.collect()
             let offlineGrace: TimeInterval = 1200
             let retainable: Set<BatteryDevice.Kind> = [.phone, .pad, .watch, .mac, .keyboard, .mouse, .trackpad, .headset]
@@ -865,9 +914,13 @@ final class PowerModel: ObservableObject {
                 if self.lowNotifyEnabled {
                     self.evaluateLowBatteryNotifications(merged)
                 }
+                if self.peripheralNotifyEnabled {
+                    self.evaluatePeripheralLowNotifications(merged)
+                }
                 // 快照更新后立即刷新桌面小组件时间线，避免等下一个 900 秒轮询周期
-                WidgetCenter.shared.reloadAllTimelines()
+                WidgetCenter.shared.reloadTimelines(ofKind: "PowerBarBatteryWidget")
                 self.batteryCollecting = false
+                self.batteryCollectingSince = nil
             }
         }
     }
@@ -943,13 +996,117 @@ final class PowerModel: ObservableObject {
         }
     }
 
+    /// 纳入外设低电提醒的类型：键盘 / 鼠标 / 触控板 / 耳机 / 手表
+    private static let peripheralLowKind: Set<BatteryDevice.Kind> = [.keyboard, .mouse, .trackpad, .headset, .watch]
+
+    /// 键鼠 / 耳机 / 手表低于 20% 每台只提醒一次：未充电且低于 20% 推一条；回升到 25% 以上解除标记
+    private func evaluatePeripheralLowNotifications(_ devices: [BatteryDevice]) {
+        var notified = notifiedPeripheralIDs
+        var changed = false
+        for d in devices {
+            guard Self.peripheralLowKind.contains(d.kind) else { continue }
+            if let level = d.level, level >= 25 {
+                if notified.remove(d.id) != nil { changed = true }
+                continue
+            }
+            guard !d.isCharging, let level = d.level, level < 20 else { continue }
+            if notified.contains(d.id) { continue }
+            postPeripheralLowNotification(d, level: level)
+            notified.insert(d.id)
+            changed = true
+        }
+        if changed { notifiedPeripheralIDs = notified }
+    }
+
+    private func postPeripheralLowNotification(_ d: BatteryDevice, level: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = "外设电量不足 20%"
+        content.body = "「\(d.name)」电量 \(level)%，及时充电"
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "periph20-\(d.id)-\(Int(Date().timeIntervalSince1970))",
+            content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error { print("外设低电提醒推送失败：\(error)") }
+        }
+    }
+
+    /// 系统阈值告警：磁盘剩余不足、内存压力过高、硬盘温度过高；各标识只提醒一次，回到安全区间解除
+    private func evaluateSystemAlerts() {
+        guard systemAlertEnabled else { return }
+        var notified = notifiedSystemAlertIDs
+        var changed = false
+        let tenGB = Int64(10 * 1_073_741_824)
+
+        // 磁盘：内置卷剩余 < 10% 且剩余 < 10 GB 视为不足；回升到 15% 以上解除
+        for disk in disks where disk.isInternal {
+            let alertID = "disk-\(disk.id)"
+            if disk.freeRatio >= 0.15 {
+                if notified.remove(alertID) != nil { changed = true }
+                continue
+            }
+            let lowSpace = disk.freeRatio < 0.10 && disk.free < tenGB
+            if lowSpace, !notified.contains(alertID) {
+                postSystemAlert(title: "磁盘空间不足",
+                                body: "「\(disk.name)」剩余 \(disk.freeText)，建议清理",
+                                id: alertID)
+                notified.insert(alertID)
+                changed = true
+            }
+        }
+
+        // 内存：占用 ≥ 90% 视为压力过高；回落到 85% 以下解除
+        let memID = "memory-pressure"
+        if memoryUsage < 0.85 {
+            if notified.remove(memID) != nil { changed = true }
+        } else if memoryUsage >= 0.90, !notified.contains(memID) {
+            postSystemAlert(title: "内存压力过高",
+                            body: "内存已用 \(String(format: "%.0f%%", memoryUsage * 100))，建议关闭部分应用",
+                            id: memID)
+            notified.insert(memID)
+            changed = true
+        }
+
+        // 硬盘温度：SMART 温度 ≥ 70°C 视为过高；回落到 60°C 以下解除
+        for disk in disks {
+            guard let smart = disk.smart else { continue }
+            let tempID = "temp-\(disk.id)"
+            if smart.temperatureC < 60 {
+                if notified.remove(tempID) != nil { changed = true }
+                continue
+            }
+            if smart.temperatureC >= 70, !notified.contains(tempID) {
+                postSystemAlert(title: "硬盘温度过高",
+                                body: "「\(disk.name)」\(smart.temperatureC) °C，注意散热",
+                                id: tempID)
+                notified.insert(tempID)
+                changed = true
+            }
+        }
+
+        if changed { notifiedSystemAlertIDs = notified }
+    }
+
+    private func postSystemAlert(title: String, body: String, id: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "sys-\(id)-\(Int(Date().timeIntervalSince1970))",
+            content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error { print("阈值告警推送失败：\(error)") }
+        }
+    }
+
     /// 持久化小组件显隐/排序偏好，并同步到共享容器供 appex 读取，随后刷新时间线
     private func persistWidgetPrefs() {
         UserDefaults.standard.set(Array(hiddenDeviceIDs), forKey: "widgetHiddenIDs")
         UserDefaults.standard.set(widgetOrderScheme, forKey: "widgetOrderScheme")
         SharedStore.savePrefs(WidgetPrefs(hiddenIDs: Array(hiddenDeviceIDs),
                                           orderScheme: widgetOrderScheme))
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetCenter.shared.reloadTimelines(ofKind: "PowerBarBatteryWidget")
     }
 
     /// 切换某台设备在小组件中的显示/隐藏
@@ -973,25 +1130,19 @@ final class PowerModel: ObservableObject {
     func refreshWidget() {
         refreshDevices()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetCenter.shared.reloadTimelines(ofKind: "PowerBarBatteryWidget")
         }
     }
 
     /// 息屏（显示器休眠）时停掉所有定时器，唤醒后再恢复，减少无谓唤醒
     func pauseTimers() {
         timer?.invalidate(); timer = nil
-        netTimer?.invalidate(); netTimer = nil
-        diskTimer?.invalidate(); diskTimer = nil
-        statsTimer?.invalidate(); statsTimer = nil
-        batteryTimer?.invalidate(); batteryTimer = nil
+        schedulerTimer?.invalidate(); schedulerTimer = nil
     }
 
     func resumeTimers() {
         restart()
-        startNetTimer()
-        startDiskTimer()
-        startStatsTimer()
-        startBatteryTimer()
+        startScheduler()
         sample()
     }
 
@@ -2832,6 +2983,8 @@ struct MenuPanelView: View {
 
             Toggle("充电到 90% 提醒", isOn: $model.chargeNotifyEnabled)
             Toggle("电量低于 10% 提醒", isOn: $model.lowNotifyEnabled)
+            Toggle("外设电量低于 20% 提醒", isOn: $model.peripheralNotifyEnabled)
+            Toggle("磁盘 / 内存 / 温度告警", isOn: $model.systemAlertEnabled)
 
             Toggle("开机自启动", isOn: Binding(get: { model.loginOn }, set: { _ in onToggleLogin() }))
             Button("检查更新") { onCheckUpdate() }
@@ -4342,7 +4495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard url.host == "refresh" else { continue }
             model.refreshDevices()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                WidgetCenter.shared.reloadAllTimelines()
+                WidgetCenter.shared.reloadTimelines(ofKind: "PowerBarBatteryWidget")
             }
         }
     }
