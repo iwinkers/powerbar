@@ -1,0 +1,352 @@
+import Cocoa
+import SwiftUI
+import Combine
+import ServiceManagement
+import IOKit
+import WidgetKit
+import UserNotifications
+
+
+// MARK: - 内置更新检查
+
+/// 远端清单固定地址（公开匿名访问；每次发版重新部署覆盖同一文件）
+private let manifestURLString = "https://4kqhmdv8xdwku.doubao.link/app/app_17kzgqj9j7k/latest.json"
+
+
+struct RemoteRelease: Codable {
+    let version: String
+    let build: Int?
+    let dmg: String
+    let notes: String?
+    let releasedAt: String?
+}
+
+
+func versionParts(_ s: String) -> [Int] {
+    s.split(separator: ".").map { Int($0.trimmingCharacters(in: .whitespaces)) ?? 0 }
+}
+
+
+func versionNewer(_ remote: String, than local: String) -> Bool {
+    let a = versionParts(remote)
+    let b = versionParts(local)
+    for i in 0..<max(a.count, b.count) {
+        let x = i < a.count ? a[i] : 0
+        let y = i < b.count ? b[i] : 0
+        if x != y { return x > y }
+    }
+    return false
+}
+
+
+final class UpdateChecker {
+    static let shared = UpdateChecker()
+    private var task: URLSessionDataTask?
+
+    enum UpdateError: Error { case invalidURL, badResponse }
+
+    func check(completion: @escaping (Result<RemoteRelease, Error>) -> Void) {
+        guard let url = URL(string: manifestURLString) else {
+            completion(.failure(UpdateError.invalidURL)); return
+        }
+        var req = URLRequest(url: url)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.timeoutInterval = 15
+        task = URLSession.shared.dataTask(with: req) { data, _, error in
+            DispatchQueue.main.async {
+                if let error = error { completion(.failure(error)); return }
+                guard let data = data,
+                      let release = try? JSONDecoder().decode(RemoteRelease.self, from: data),
+                      URL(string: release.dmg) != nil else {
+                    completion(.failure(UpdateError.badResponse)); return
+                }
+                completion(.success(release))
+            }
+        }
+        task?.resume()
+    }
+}
+
+// MARK: - 一键下载覆盖
+
+
+// MARK: - 一键下载覆盖
+
+final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
+    static let shared = UpdateInstaller()
+
+    private static let appPath = "/Applications/小电表.app"
+    private static let binaryName = "PowerBar"
+
+    private var session: URLSession?
+    private var release: RemoteRelease?
+    private var loadingWindow: NSWindow?
+    private var loadingLabel: NSTextField?
+    private var bar: NSProgressIndicator?
+    private var cancelButton: NSButton?
+    private var running = false
+    private var cancelled = false
+
+    var isRunning: Bool { running }
+
+    func begin(_ rel: RemoteRelease) {
+        if running { return }
+        running = true
+        cancelled = false
+        release = rel
+        showLoading("正在下载 v\(rel.version)…")
+        guard let url = URL(string: rel.dmg) else {
+            fail("下载地址无效"); return
+        }
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 30
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let s = URLSession(configuration: cfg, delegate: self, delegateQueue: .main)
+        session = s
+        s.downloadTask(with: url).resume()
+    }
+
+    // MARK: 进度窗
+
+    private func showLoading(_ text: String) {
+        if loadingWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 132),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.hasShadow = true
+            w.level = .modalPanel
+            w.isReleasedWhenClosed = false
+
+            let effect = NSVisualEffectView(frame: w.contentView?.bounds ?? .zero)
+            effect.material = .hudWindow
+            effect.blendingMode = .behindWindow
+            effect.state = .active
+            effect.wantsLayer = true
+            effect.layer?.cornerRadius = 16
+            effect.layer?.masksToBounds = true
+            effect.autoresizingMask = [.width, .height]
+
+            let label = NSTextField(labelWithString: text)
+            label.font = .systemFont(ofSize: 13, weight: .medium)
+            label.textColor = .labelColor
+            label.frame = NSRect(x: 22, y: 84, width: 276, height: 20)
+            label.autoresizingMask = [.width]
+
+            let b = NSProgressIndicator(frame: NSRect(x: 22, y: 56, width: 276, height: 8))
+            b.style = .bar
+            b.isIndeterminate = false
+            b.minValue = 0
+            b.maxValue = 1
+            b.doubleValue = 0
+            b.controlSize = .small
+
+            let cancel = NSButton(frame: NSRect(x: 214, y: 18, width: 84, height: 26))
+            cancel.title = "取消"
+            cancel.bezelStyle = .rounded
+            cancel.controlSize = .small
+            cancel.target = self
+            cancel.action = #selector(cancelInstall)
+            cancel.autoresizingMask = [.minXMargin]
+
+            effect.addSubview(label)
+            effect.addSubview(b)
+            effect.addSubview(cancel)
+            w.contentView = effect
+            w.center()
+            loadingWindow = w
+            loadingLabel = label
+            bar = b
+            cancelButton = cancel
+        }
+        loadingLabel?.stringValue = text
+        cancelButton?.isEnabled = true
+        loadingWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func closeLoading() {
+        loadingWindow?.orderOut(nil)
+        loadingWindow = nil
+        loadingLabel = nil
+        bar = nil
+        cancelButton = nil
+    }
+
+    /// 取消下载：中止会话、关闭进度框，不弹失败提示
+    @objc private func cancelInstall() {
+        cancelled = true
+        running = false
+        session?.invalidateAndCancel()
+        session = nil
+        try? FileManager.default.removeItem(atPath: NSTemporaryDirectory() + "powerbar-update.dmg")
+        closeLoading()
+    }
+
+    private func setProgress(_ v: Double) {
+        bar?.doubleValue = max(0, min(1, v))
+    }
+
+    private func fail(_ message: String) {
+        running = false
+        cancelled = false
+        session = nil
+        closeLoading()
+        let a = NSAlert()
+        a.messageText = "更新失败"
+        a.informativeText = message
+        a.addButton(withTitle: "好")
+        NSApp.activate(ignoringOtherApps: true)
+        a.runModal()
+    }
+
+    // MARK: URLSession
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard totalBytesExpectedToWrite > 0 else { return }
+        let p = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+        setProgress(p)
+        if let rel = release {
+            loadingLabel?.stringValue = "正在下载 v\(rel.version)…  \(Int(p * 100))%"
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        let dmgPath = NSTemporaryDirectory() + "powerbar-update.dmg"
+        try? FileManager.default.removeItem(atPath: dmgPath)
+        do {
+            try FileManager.default.moveItem(at: location, to: URL(fileURLWithPath: dmgPath))
+        } catch {
+            fail("保存安装包失败：\(error.localizedDescription)")
+            return
+        }
+        loadingLabel?.stringValue = "正在校验安装包…"
+        setProgress(1)
+        install(dmgPath: dmgPath)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error, running, !cancelled {
+            fail("下载中断：\(error.localizedDescription)")
+        }
+    }
+
+    // MARK: 覆盖安装
+
+    @discardableResult
+    private func runTool(_ path: String, _ args: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = args
+        do { try p.run() } catch { return -1 }
+        p.waitUntilExit()
+        return p.terminationStatus
+    }
+
+    private func install(dmgPath: String) {
+        guard let rel = release else { return }
+        let mountPoint = NSTemporaryDirectory() + "powerbar-update-mount"
+        let stage = NSTemporaryDirectory() + "powerbar-update-app"
+
+        try? FileManager.default.removeItem(atPath: mountPoint)
+        try? FileManager.default.createDirectory(atPath: mountPoint, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(atPath: stage)
+        try? FileManager.default.createDirectory(atPath: stage, withIntermediateDirectories: true)
+
+        // 进入解压/替换阶段后禁止取消，避免中途覆盖安装包
+        cancelButton?.isEnabled = false
+        loadingLabel?.stringValue = "正在解压安装包…"
+        let st = runTool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-quiet", "-mountpoint", mountPoint, dmgPath])
+        guard st == 0 else {
+            fail("无法挂载安装包（hdiutil \(st)）")
+            return
+        }
+
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: mountPoint)) ?? []
+        guard let appName = items.first(where: { $0.hasSuffix(".app") }) else {
+            runTool("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"])
+            fail("安装包里没有找到 App")
+            return
+        }
+
+        let srcApp = mountPoint + "/" + appName
+        let stagedApp = stage + "/" + appName
+        let copyStatus = runTool("/usr/bin/ditto", [srcApp, stagedApp])
+        runTool("/usr/bin/hdiutil", ["detach", mountPoint, "-quiet"])
+        guard copyStatus == 0 else {
+            fail("复制安装包内容失败")
+            return
+        }
+
+        // 校验解出来的版本号确实不低于当前版本
+        let plistPath = stagedApp + "/Contents/Info.plist"
+        let stagedVersion = (NSDictionary(contentsOfFile: plistPath)?["CFBundleShortVersionString"] as? String) ?? ""
+        let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard !stagedVersion.isEmpty, !versionNewer(currentVersion, than: stagedVersion) else {
+            fail("安装包版本校验未通过（包内 v\(stagedVersion.isEmpty ? "未知" : stagedVersion)）")
+            return
+        }
+
+        loadingLabel?.stringValue = "正在替换并重启…"
+        let scriptPath = NSTemporaryDirectory() + "powerbar-update.sh"
+        let script = """
+        #!/bin/sh
+        exec >>/tmp/powerbar-update.log 2>&1
+        echo "=== 更新 $(date) ==="
+        i=0
+        while [ $i -lt 80 ]; do
+          pgrep -f "\(Self.appPath)/Contents/MacOS/\(Self.binaryName)" >/dev/null || break
+          sleep 0.25
+          i=$((i+1))
+        done
+        rm -rf "\(Self.appPath).new"
+        /usr/bin/ditto "\(stagedApp)" "\(Self.appPath).new" || { echo "复制失败"; exit 1; }
+        rm -rf "\(Self.appPath)"
+        mv "\(Self.appPath).new" "\(Self.appPath)" || exit 1
+        /usr/bin/xattr -dr com.apple.quarantine "\(Self.appPath)" 2>/dev/null
+        # 重新注册新包，避免 LaunchServices 仍指向被替换前的旧镜像
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R -trusted "\(Self.appPath)" 2>/dev/null || true
+        # 清掉旧小组件归档/快照缓存，强制 chronod 从新包重建时间线，不沿用旧归档层
+        rm -rf "$HOME/Library/Containers/com.shaonian.powerbar.widget/Data/SystemData/com.apple.chrono" 2>/dev/null || true
+        # 退出旧版小组件扩展与 chronod：覆盖安装后旧镜像驻留会把组件回退灰环占位，
+        # 杀掉后 chronod 由 launchd 自动拉起，并从新包重建扩展会话与时间线。
+        for pid in $(pgrep -f "PowerBarWidget.appex/Contents/MacOS" 2>/dev/null); do
+          [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null
+        done
+        for pid in $(pgrep -f "ChronoCore.framework/Support/chronod" 2>/dev/null); do
+          [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null
+        done
+        /usr/bin/open -a "\(Self.appPath)"
+        rm -rf "\(stage)" "\(dmgPath)" "$0"
+        exit 0
+        """
+        do {
+            try script.write(to: URL(fileURLWithPath: scriptPath), atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptPath)
+        } catch {
+            fail("写入更新脚本失败：\(error.localizedDescription)")
+            return
+        }
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = [scriptPath]
+        do {
+            try p.run()
+        } catch {
+            fail("启动更新脚本失败：\(error.localizedDescription)")
+            return
+        }
+
+        UserDefaults.standard.set(rel.version, forKey: "skippedUpdateVersion")
+        // 让脚本接手：退出当前进程
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            NSApp.terminate(nil)
+        }
+    }
+}
+
+/// CPU / 内存小卡片：标题 + 大号百分比 + 细进度条 + 明细
