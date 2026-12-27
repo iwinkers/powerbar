@@ -291,7 +291,7 @@ enum ThemeManager {
     ]
 
     static var currentID: String {
-        UserDefaults.standard.string(forKey: "themeId") ?? "babyblue"
+        "babyblue"
     }
 
     static var current: Theme {
@@ -602,19 +602,14 @@ final class PowerModel: ObservableObject {
         didSet { restart() }
     }
 
-    var precision: DisplayPrecision = .oneDecimal {
+    var precision: DisplayPrecision = .integer {
         didSet {
-            UserDefaults.standard.set(precision.rawValue, forKey: "displayPrecision")
             onTick?(watts)
         }
     }
 
-    /// 液态玻璃强度：0 接近透明底，1 为默认玻璃质感，持久化到本机
-    @Published var glassStrength: Double = 1.0 {
-        didSet {
-            UserDefaults.standard.set(glassStrength, forKey: "glassStrength")
-        }
-    }
+    /// 液态玻璃强度：固定为 0（当前透明底效果），不再提供可调入口
+    @Published var glassStrength: Double = 0.0
 
     /// 当前主题 id（预设 id 或 custom），持久化到本机
     @Published var themeId: String = ThemeManager.currentID {
@@ -692,12 +687,6 @@ final class PowerModel: ObservableObject {
     init() {
         let stored = UserDefaults.standard.double(forKey: "refreshInterval")
         if stored >= 0.5 && stored <= 120 { interval = stored }
-        if let raw = UserDefaults.standard.string(forKey: "displayPrecision"),
-           let p = DisplayPrecision(rawValue: raw) { precision = p }
-        if let storedG = UserDefaults.standard.object(forKey: "glassStrength") as? Double,
-           storedG >= 0 && storedG <= 1 {
-            glassStrength = storedG
-        }
         if let hidden = UserDefaults.standard.array(forKey: "widgetHiddenIDs") as? [String] {
             hiddenDeviceIDs = Set(hidden)
         }
@@ -2518,13 +2507,7 @@ struct DetailView: View {
 struct MenuPanelView: View {
     @ObservedObject var model: PowerModel
     let history: [(month: String, wh: Double)]
-    let barOrder: [BarGroup]
     let onToggleLogin: () -> Void
-    let onSetPrecision: (DisplayPrecision) -> Void
-    let onSetOrder: ([BarGroup]) -> Void
-    let themeId: String
-    let onSetTheme: (String) -> Void
-    let onPickCustom: () -> Void
     let onCheckUpdate: () -> Void
     let onAbout: () -> Void
     let onQuit: () -> Void
@@ -2682,15 +2665,6 @@ struct MenuPanelView: View {
             .buttonStyle(.plain)
             .noFocusEffect()
 
-            // 液态玻璃通透度滑杆：和主面板共用同一个持久化值（置顶）
-            HStack(spacing: 12) {
-                Text("液态玻璃")
-                Slider(value: $model.glassStrength, in: 0...1)
-                Text("\(Int((model.glassStrength * 100).rounded()))%")
-                    .monospacedDigit()
-                    .frame(width: 42, alignment: .trailing)
-            }
-
             Divider()
 
             if history.count > 1 {
@@ -2700,35 +2674,6 @@ struct MenuPanelView: View {
                     }
                 } label: { rowLabel("历史用电") }
             }
-
-            Menu {
-                ForEach([DisplayPrecision.oneDecimal, .integer], id: \.rawValue) { p in
-                    Button(p.title) { onSetPrecision(p) }
-                }
-            } label: { rowLabel("显示精度") }
-            Menu {
-                ForEach(BarGroup.permutations, id: \.self) { order in
-                    Button(order.map { $0.label }.joined(separator: " › ")) { onSetOrder(order) }
-                }
-            } label: { rowLabel("量柱顺序") }
-            Menu {
-                ForEach(ThemeManager.presets, id: \.id) { t in
-                    Button {
-                        onSetTheme(t.id)
-                    } label: {
-                        HStack(spacing: 7) {
-                            Circle().fill(Color(nsColor: t.lightAccent)).frame(width: 12, height: 12)
-                            Text(t.name)
-                            if themeId == t.id {
-                                Spacer()
-                                Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold))
-                            }
-                        }
-                    }
-                }
-                Divider()
-                Button("自定义…") { onPickCustom() }
-            } label: { rowLabel("主题色") }
 
             Menu {
                 Menu("设备排序") {
@@ -4054,33 +3999,12 @@ enum BarGroup: String, CaseIterable {
         }
     }
 
-    private static let storageKey = "barOrder"
-
     static func load() -> [BarGroup] {
-        let raw = UserDefaults.standard.string(forKey: storageKey) ?? ""
-        let parsed = raw.split(separator: ",").compactMap { BarGroup(rawValue: String($0)) }
-        return parsed.count == allCases.count ? parsed : allCases
+        allCases
     }
 
     static func save(_ order: [BarGroup]) {
-        UserDefaults.standard.set(order.map { $0.rawValue }.joined(separator: ","), forKey: storageKey)
-    }
-
-    /// 三种量柱的全部 6 种排列
-    static var permutations: [[BarGroup]] {
-        var result: [[BarGroup]] = [[]]
-        for group in allCases {
-            var next: [[BarGroup]] = []
-            for partial in result {
-                for index in 0...partial.count {
-                    var copy = partial
-                    copy.insert(group, at: index)
-                    next.append(copy)
-                }
-            }
-            result = next
-        }
-        return result
+        // 量柱顺序已固定为默认顺序，不再持久化
     }
 }
 
@@ -4696,23 +4620,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MenuPanelView(
             model: model,
             history: model.energyHistory(),
-            barOrder: barOrder,
             onToggleLogin: { [weak self] in self?.menuToggleLogin() },
-            onSetPrecision: { [weak self] p in
-                self?.model.precision = p
-                self?.updateStatusTitle()
-            },
-            onSetOrder: { [weak self] order in
-                self?.barOrder = order
-                BarGroup.save(order)
-                self?.updateStatusTitle()
-            },
-            themeId: model.themeId,
-            onSetTheme: { [weak self] id in
-                self?.model.themeId = id
-                self?.updateStatusTitle()
-            },
-            onPickCustom: { [weak self] in self?.pickCustomTheme() },
             onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
             onAbout: { [weak self] in self?.menuAbout() },
             onQuit: { [weak self] in self?.menuQuit() },
@@ -4910,38 +4818,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func menuOpenDetail() { togglePopover() }
     @objc private func menuQuit() { NSApp.terminate(nil) }
-
-    private func pickCustomTheme() {
-        let panel = NSColorPanel.shared
-        panel.color = ThemeManager.current.accent(forDark: false)
-        panel.isContinuous = true
-        panel.setTarget(self)
-        panel.setAction(#selector(customThemeChanged(_:)))
-        panel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    @objc private func customThemeChanged(_ sender: NSColorPanel) {
-        ThemeManager.applyCustom(sender.color)
-        model.themeId = "custom"
-        updateStatusTitle()
-    }
-
-    @objc private func menuSetPrecision(_ sender: NSMenuItem) {
-        if let raw = sender.representedObject as? String, let p = DisplayPrecision(rawValue: raw) {
-            model.precision = p
-            updateStatusTitle()
-        }
-    }
-
-    @objc private func menuSetBarOrder(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String else { return }
-        let order = raw.split(separator: ",").compactMap { BarGroup(rawValue: String($0)) }
-        guard order.count == BarGroup.allCases.count else { return }
-        barOrder = order
-        BarGroup.save(order)
-        updateStatusTitle()
-    }
 
     @objc private func menuSetInterval(_ sender: NSMenuItem) {
         if let value = sender.representedObject as? Double {
