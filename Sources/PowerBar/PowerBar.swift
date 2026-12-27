@@ -2745,21 +2745,7 @@ struct MenuPanelView: View {
             .buttonStyle(.plain)
             .noFocusEffect()
 
-            Button {
-                onRefreshWidget()
-            } label: {
-                HStack {
-                    Text("刷新小组件")
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-            }
-            .buttonStyle(.plain)
-            .noFocusEffect()
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("刷新小组件") { onRefreshWidget() }
 
             Divider()
 
@@ -2793,6 +2779,9 @@ struct MenuPanelView: View {
         HStack {
             Text(text)
             Spacer()
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
