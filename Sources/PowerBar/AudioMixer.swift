@@ -428,6 +428,7 @@ final class VolumeEngine: NSObject, ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        stopped = false
         if #available(macOS 14.2, *) {
             if let l = AudioObjectID.system.addListener(kAudioHardwarePropertyProcessObjectList, handler: { [weak self] in
                 self?.reconcile()
@@ -448,6 +449,7 @@ final class VolumeEngine: NSObject, ObservableObject {
 
     func stop() {
         stopped = true
+        started = false
         enumDirty = false
         rulesSaveWork?.cancel()
         saveRules()
@@ -455,6 +457,8 @@ final class VolumeEngine: NSObject, ObservableObject {
         timer = nil
         for tap in taps.values { tap.invalidate() }
         taps.removeAll()
+        for listener in listeners { listener.remove() }
+        listeners.removeAll()
     }
 
     // MARK: 规则

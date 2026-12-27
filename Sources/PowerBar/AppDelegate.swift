@@ -64,7 +64,7 @@ enum BarGroup: String, CaseIterable {
 }
 
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var host: NSHostingController<AnyView>!
@@ -202,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 应用音量二级面板：从「应用音量」行右侧滑出
         volumePopover = NSPopover()
         volumePopover.behavior = .transient
+        volumePopover.delegate = self
         volumeHost = NSHostingController(rootView: makeVolumePanel())
         volumePopover.contentViewController = volumeHost
         volumeHost.view.layoutSubtreeIfNeeded()
@@ -231,7 +232,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsHost.view.layoutSubtreeIfNeeded()
         settingsPopover.contentSize = settingsHost.view.fittingSize
 
-        volumeEngine.start()
         inputLockManager.start()
         cleanKeyboardManager.start()
 
@@ -669,6 +669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastTitleText = ""
     }
     @objc private func screenDidSleep() {
+        model.flushEnergyNow()
         model.pauseTimers()
     }
 
@@ -902,6 +903,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         closeOtherSides(except: volumePopover)
+        volumeEngine.start()
         guard let anchor = volumeAnchor else { return }
         volumeHost.rootView = makeVolumePanel()
         volumeHost.view.layoutSubtreeIfNeeded()
@@ -1031,11 +1033,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        model.flushEnergyNow()
         volumeEngine.stop()
         inputLockManager.stop()
         cleanKeyboardManager.stop()
         AppLogger.shared.info("小电表退出")
         AppLogger.shared.flush()
+    }
+
+    /// 音量面板关闭（含点外部 transient 收起）后停止音量引擎，避免定时器与 CoreAudio 监听常驻
+    func popoverDidClose(_ notification: Notification) {
+        guard let popover = notification.object as? NSPopover, popover === volumePopover else { return }
+        volumeEngine.stop()
     }
 
     @objc private func menuOpenDetail() { togglePopover() }

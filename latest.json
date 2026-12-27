@@ -1,8 +1,8 @@
 {
-  "version": "1.40.141",
-  "build": 208,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885764546994355.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.141/PowerBar-1.40.141.dmg",
-  "notes": "右键面板精简：提醒/告警、开机自启动、自动更新、检查更新与打开日志收进新增「设置」二级面板，主面板只留功能入口与退出。",
+  "version": "1.40.143",
+  "build": 210,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885767488249860.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.143/PowerBar-1.40.143.dmg",
+  "notes": "修复跨天今日电量未重置；音量引擎与输入法锁定时器惰性化（不开面板不常驻）；今日电量写盘节流；磁盘与系统统计采集下沉后台；历史用电键定期回收。",
   "releasedAt": "2026-12-28"
 }

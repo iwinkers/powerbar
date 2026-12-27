@@ -247,6 +247,26 @@ final class PowerModel: ObservableObject {
     private let maxSamples = 180
     private let defaults = UserDefaults.standard
 
+    /// todayWh 归属的自然日（yyyy-MM-dd），用于跨天判断：跨过 0 点先清零再积分
+    private var energyDayStamp: String?
+    /// 电量写盘节流计数：攒够若干次采样才落盘一次，退出/休眠由 flushEnergyNow 兜底
+    private var energySaveTick = 0
+    /// 磁盘 / 系统统计采集专用串行后台队列，避免慢 IO 卡主线程
+    private let probeQueue = DispatchQueue(label: "com.shaonian.powerbar.probe", qos: .utility)
+    /// 历史电量键回收节流时间戳（每天一次）
+    private var lastPurgeTick = Date(timeIntervalSince1970: 0)
+
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+    private static let monthFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM"
+        return f
+    }()
+
     init() {
         let stored = UserDefaults.standard.double(forKey: "refreshInterval")
         if stored >= 0.5 && stored <= 120 { interval = stored }
@@ -298,33 +318,45 @@ final class PowerModel: ObservableObject {
     private var diskBaseline: [String: (read: UInt64, write: UInt64, at: Date)] = [:]
 
     func refreshDisks() {
-        let now = Date()
-        var current = DiskProbe.disks()
-        for index in current.indices {
-            let snapshot = DiskProbe.snapshot(bsd: current[index].bsdName)
-            current[index].readTotal = snapshot.read
-            current[index].writeTotal = snapshot.write
-            current[index].smart = snapshot.smart
-            if let base = diskBaseline[current[index].id] {
-                let elapsed = now.timeIntervalSince(base.at)
-                if elapsed >= 1 {
-                    current[index].readSpeed = Double(snapshot.read &- base.read) / elapsed
-                    current[index].writeSpeed = Double(snapshot.write &- base.write) / elapsed
+        probeQueue.async { [weak self] in
+            guard let self else { return }
+            let now = Date()
+            var current = DiskProbe.disks()
+            for index in current.indices {
+                let snapshot = DiskProbe.snapshot(bsd: current[index].bsdName)
+                current[index].readTotal = snapshot.read
+                current[index].writeTotal = snapshot.write
+                current[index].smart = snapshot.smart
+                if let base = self.diskBaseline[current[index].id] {
+                    let elapsed = now.timeIntervalSince(base.at)
+                    if elapsed >= 1 {
+                        current[index].readSpeed = Double(snapshot.read &- base.read) / elapsed
+                        current[index].writeSpeed = Double(snapshot.write &- base.write) / elapsed
+                    }
                 }
+                self.diskBaseline[current[index].id] = (snapshot.read, snapshot.write, now)
             }
-            diskBaseline[current[index].id] = (snapshot.read, snapshot.write, now)
+            let snapshot = current
+            DispatchQueue.main.async {
+                self.disks = snapshot
+                self.evaluateSystemAlerts()
+            }
         }
-        disks = current
-        evaluateSystemAlerts()
     }
 
-    /// CPU / 内存占用，与硬盘同为每 1 分钟刷新
+    /// CPU / 内存占用，与硬盘同为每 1 分钟刷新；采集下沉后台队列，结果回主线程赋值
     func refreshSystemStats() {
-        cpuUsage = SystemProbe.cpuLoad(fallback: cpuUsage)
-        let memory = SystemProbe.memory()
-        memoryUsed = memory.used
-        memoryTotal = memory.total
-        evaluateSystemAlerts()
+        probeQueue.async { [weak self] in
+            guard let self else { return }
+            let cpu = SystemProbe.cpuLoad(fallback: self.cpuUsage)
+            let memory = SystemProbe.memory()
+            DispatchQueue.main.async {
+                self.cpuUsage = cpu
+                self.memoryUsed = memory.used
+                self.memoryTotal = memory.total
+                self.evaluateSystemAlerts()
+            }
+        }
     }
 
     /// 网络速率每 10 秒刷新一次：拿到的是这 10 秒的平均流量
@@ -360,6 +392,10 @@ final class PowerModel: ObservableObject {
         if now.timeIntervalSince(lastBatteryTick) >= 120 {
             lastBatteryTick = now
             tickBattery()
+        }
+        if now.timeIntervalSince(lastPurgeTick) >= 86_400 {
+            lastPurgeTick = now
+            purgeOldEnergy()
         }
     }
 
@@ -420,7 +456,7 @@ final class PowerModel: ObservableObject {
                 kept.isCharging = prev.isCharging
                 return kept
             }
-            var byID = Dictionary(uniqueKeysWithValues: freshKept.map { ($0.id, $0) })
+            let byID = Dictionary(uniqueKeysWithValues: freshKept.map { ($0.id, $0) })
             var merged: [BatteryDevice] = freshKept
             for prev in previous {
                 guard byID[prev.id] == nil else { continue }
@@ -725,12 +761,23 @@ final class PowerModel: ObservableObject {
 
         // 累计电量（按两次采样间隔积分）
         let now = Date()
+        let todayKey = Self.dayFormatter.string(from: now)
+        if let storedDay = energyDayStamp, storedDay != todayKey {
+            // 跨天：昨日余额已随昨日键落盘，新一天从 0 起算，避免把昨日累计带入
+            todayWh = 0
+        }
+        energyDayStamp = todayKey
         if let last = lastSample {
             let dt = now.timeIntervalSince(last)
             if dt > 0, dt < 30 { todayWh += reading.value * dt / 3600.0 }
         }
         lastSample = now
-        saveTodayEnergy()
+        // 写盘节流：攒够 6 次采样（约 1 分钟）落盘一次；退出/休眠由 flushEnergyNow 兜底
+        energySaveTick += 1
+        if energySaveTick >= 6 {
+            energySaveTick = 0
+            saveTodayEnergy()
+        }
 
         updatedAt = now
         onTick?(reading.value)
@@ -766,9 +813,7 @@ final class PowerModel: ObservableObject {
     private static let energyStartMonth = "2026-12"
 
     private var energyKey: String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return "energy." + f.string(from: Date())
+        "energy." + Self.dayFormatter.string(from: Date())
     }
 
     private static func energyMonth(of key: String) -> String {
@@ -781,6 +826,7 @@ final class PowerModel: ObservableObject {
 
     private func loadTodayEnergy() {
         todayWh = defaults.double(forKey: energyKey)
+        energyDayStamp = Self.dayFormatter.string(from: Date())
     }
 
     /// 清除早于统计起始月份的历史电量记录，避免旧月份进入历史用电汇总
@@ -792,8 +838,28 @@ final class PowerModel: ObservableObject {
         }
     }
 
+    /// 回收超过保留窗口（最近 keepMonths 个月）的历史电量键，避免 UserDefaults 只增不减
+    private func purgeOldEnergy(keepMonths: Int = 6) {
+        let cal = Calendar.current
+        let cutoffDate = cal.date(byAdding: DateComponents(month: -keepMonths), to: Date()) ?? Date()
+        let cutoffMonth = Self.monthFormatter.string(from: cal.dateInterval(of: .month, for: cutoffDate)?.start ?? cutoffDate)
+        for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix("energy.") {
+            let date = key.replacingOccurrences(of: "energy.", with: "")
+            guard date.count == 10, Self.isWithinEnergyRange(key) else { continue }
+            if String(date.prefix(7)) < cutoffMonth {
+                defaults.removeObject(forKey: key)
+            }
+        }
+    }
+
     private func saveTodayEnergy() {
         defaults.set(todayWh, forKey: energyKey)
+    }
+
+    /// 强制把今日电量落盘（退出 / 休眠前调用，避免节流窗口内累计值丢失）
+    func flushEnergyNow() {
+        saveTodayEnergy()
+        energySaveTick = 0
     }
 
     static func whText(_ wh: Double) -> String {
@@ -807,9 +873,7 @@ final class PowerModel: ObservableObject {
 
     /// 本月累计：把 energy.yyyy-MM-dd 里属于当前月份、且不早于统计起始月份的记录加起来
     var monthWh: Double {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM"
-        let prefix = "energy." + f.string(from: Date())
+        let prefix = "energy." + Self.monthFormatter.string(from: Date())
         var sum = 0.0
         for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) && Self.isWithinEnergyRange(key) {
             sum += defaults.double(forKey: key)

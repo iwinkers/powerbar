@@ -25,12 +25,18 @@ final class InputLockManager: NSObject, ObservableObject {
 
     /// 总开关：开启后后台监测并把输入源固定为所选
     @Published var enabled: Bool {
-        didSet { UserDefaults.standard.set(enabled, forKey: Self.enabledKey) }
+        didSet {
+            UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+            syncTimer()
+        }
     }
 
     /// 选中的锁定输入源 ID（空字符串表示未指定）
     @Published var selectedID: String {
-        didSet { UserDefaults.standard.set(selectedID, forKey: Self.selectedKey) }
+        didSet {
+            UserDefaults.standard.set(selectedID, forKey: Self.selectedKey)
+            syncTimer()
+        }
     }
 
     /// 地址栏 / 密码框等特殊框是否也强制锁定（关闭时这些框保持系统默认）
@@ -66,15 +72,27 @@ final class InputLockManager: NSObject, ObservableObject {
     }
 
     func start() {
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            self?.poll()
-        }
-        poll()
+        syncTimer()
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
+    }
+
+    /// 按开关状态惰性启停轮询定时器：只有总开关开启且已选定输入源时才起 1s 轮询，
+    /// 关闭或未选源时停掉定时器，避免常驻空轮询。
+    private func syncTimer() {
+        let shouldRun = enabled && !selectedID.isEmpty
+        if shouldRun && timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                self?.poll()
+            }
+            poll()
+        } else if !shouldRun, timer != nil {
+            timer?.invalidate()
+            timer = nil
+        }
     }
 
     /// 重新枚举本机已启用的键盘输入源（打开面板或系统输入法变化时调用）
