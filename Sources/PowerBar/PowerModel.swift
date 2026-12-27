@@ -255,6 +255,9 @@ final class PowerModel: ObservableObject {
     private let probeQueue = DispatchQueue(label: "com.shaonian.powerbar.probe", qos: .utility)
     /// 历史电量键回收节流时间戳（每天一次）
     private var lastPurgeTick = Date(timeIntervalSince1970: 0)
+    /// 月度/历史汇总缓存：避免面板每次重绘都全量遍历 UserDefaults；数据落盘/回收/跨天后失效
+    private var cachedMonthWh: Double?
+    private var cachedHistory: [(month: String, wh: Double)]?
 
     private static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -351,9 +354,9 @@ final class PowerModel: ObservableObject {
             let cpu = SystemProbe.cpuLoad(fallback: self.cpuUsage)
             let memory = SystemProbe.memory()
             DispatchQueue.main.async {
-                self.cpuUsage = cpu
-                self.memoryUsed = memory.used
-                self.memoryTotal = memory.total
+                if self.cpuUsage != cpu { self.cpuUsage = cpu }
+                if self.memoryUsed != memory.used { self.memoryUsed = memory.used }
+                if self.memoryTotal != memory.total { self.memoryTotal = memory.total }
                 self.evaluateSystemAlerts()
             }
         }
@@ -475,6 +478,7 @@ final class PowerModel: ObservableObject {
             }
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                let signatureChanged = self.deviceSignature(merged) != self.deviceSignature(self.devices)
                 self.devices = merged
                 if merged.isEmpty && !previous.isEmpty {
                     AppLogger.shared.warn("本轮未采集到任何设备电量（上一轮 \(previous.count) 台）")
@@ -489,12 +493,23 @@ final class PowerModel: ObservableObject {
                 if self.peripheralNotifyEnabled {
                     self.evaluatePeripheralLowNotifications(merged)
                 }
-                // 快照更新后立即刷新桌面小组件时间线，避免等下一个 900 秒轮询周期
-                WidgetCenter.shared.reloadTimelines(ofKind: "PowerBarBatteryWidget")
+                // 电量/充电态/设备列表无变化时不刷新小组件时间线，少唤醒一次 appex
+                if signatureChanged {
+                    WidgetCenter.shared.reloadTimelines(ofKind: "PowerBarBatteryWidget")
+                }
                 self.batteryCollecting = false
                 self.batteryCollectingSince = nil
             }
         }
+    }
+
+    /// 设备快照签名：仅纳入影响小组件展示的字段；updatedAt 每次宽限都会变，不参与比较
+    private func deviceSignature(_ list: [BatteryDevice]) -> [String: String] {
+        var dict: [String: String] = [:]
+        for d in list {
+            dict[d.id] = "\(d.level ?? -1)|\(d.isCharging)|\(d.kind.rawValue)"
+        }
+        return dict
     }
 
     /// 申请通知授权（首次进入或被系统重置后触发；拒绝则静默跳过）
@@ -765,6 +780,7 @@ final class PowerModel: ObservableObject {
         if let storedDay = energyDayStamp, storedDay != todayKey {
             // 跨天：昨日余额已随昨日键落盘，新一天从 0 起算，避免把昨日累计带入
             todayWh = 0
+            invalidateEnergyCache()
         }
         energyDayStamp = todayKey
         if let last = lastSample {
@@ -836,6 +852,7 @@ final class PowerModel: ObservableObject {
                 defaults.removeObject(forKey: key)
             }
         }
+        invalidateEnergyCache()
     }
 
     /// 回收超过保留窗口（最近 keepMonths 个月）的历史电量键，避免 UserDefaults 只增不减
@@ -850,10 +867,12 @@ final class PowerModel: ObservableObject {
                 defaults.removeObject(forKey: key)
             }
         }
+        invalidateEnergyCache()
     }
 
     private func saveTodayEnergy() {
         defaults.set(todayWh, forKey: energyKey)
+        invalidateEnergyCache()
     }
 
     /// 强制把今日电量落盘（退出 / 休眠前调用，避免节流窗口内累计值丢失）
@@ -871,20 +890,23 @@ final class PowerModel: ObservableObject {
 
     var todayWhText: String { Self.whText(todayWh) }
 
-    /// 本月累计：把 energy.yyyy-MM-dd 里属于当前月份、且不早于统计起始月份的记录加起来
+    /// 本月累计：把 energy.yyyy-MM-dd 里属于当前月份、且不早于统计起始月份的记录加起来（带缓存）
     var monthWh: Double {
+        if let cached = cachedMonthWh { return cached }
         let prefix = "energy." + Self.monthFormatter.string(from: Date())
         var sum = 0.0
         for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) && Self.isWithinEnergyRange(key) {
             sum += defaults.double(forKey: key)
         }
+        cachedMonthWh = sum
         return sum
     }
 
     var monthWhText: String { Self.whText(monthWh) }
 
-    /// 历史用电：按月份汇总（仅统计起始月份及以后），最近的在前
+    /// 历史用电：按月份汇总（仅统计起始月份及以后），最近的在前（带缓存）
     func energyHistory(limit: Int = 6) -> [(month: String, wh: Double)] {
+        if let cached = cachedHistory { return Array(cached.prefix(limit)) }
         var byMonth: [String: Double] = [:]
         for (key, _) in defaults.dictionaryRepresentation() where key.hasPrefix("energy.") {
             let date = key.replacingOccurrences(of: "energy.", with: "")
@@ -892,7 +914,15 @@ final class PowerModel: ObservableObject {
             let month = String(date.prefix(7))
             byMonth[month, default: 0] += defaults.double(forKey: key)
         }
-        return byMonth.sorted { $0.key > $1.key }.prefix(limit).map { (month: $0.key, wh: $0.value) }
+        let result = byMonth.sorted { $0.key > $1.key }.map { (month: $0.key, wh: $0.value) }
+        cachedHistory = result
+        return Array(result.prefix(limit))
+    }
+
+    /// 电量汇总缓存失效：今日电量落盘、历史键回收、跨天重置后调用
+    private func invalidateEnergyCache() {
+        cachedMonthWh = nil
+        cachedHistory = nil
     }
 }
 

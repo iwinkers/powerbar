@@ -1,8 +1,8 @@
 {
-  "version": "1.40.143",
-  "build": 210,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885767488249860.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.143/PowerBar-1.40.143.dmg",
-  "notes": "修复跨天今日电量未重置；音量引擎与输入法锁定时器惰性化（不开面板不常驻）；今日电量写盘节流；磁盘与系统统计采集下沉后台；历史用电键定期回收。",
+  "version": "1.40.144",
+  "build": 211,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885768275195976.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.144/PowerBar-1.40.144.dmg",
+  "notes": "月度与历史电量汇总改为内存缓存复用，避免每次重绘全量遍历偏好；子进程探测补 5 秒超时与错误输出并发读取；设备快照无变化时跳过小组件刷新；CPU/内存标量值未变化不再触发重绘。",
   "releasedAt": "2026-12-28"
 }

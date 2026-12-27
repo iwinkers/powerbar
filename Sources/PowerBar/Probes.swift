@@ -844,12 +844,24 @@ enum PortProbe {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        process.standardOutput = outPipe
+        process.standardError = errPipe
+        // stderr 独立并发读取，避免错误输出塞满管道缓冲区导致 waitUntilExit 死锁
+        DispatchQueue.global(qos: .utility).async {
+            _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+        }
         do { try process.run() } catch { return "" }
+        // 5 秒超时兜底，超时强制终止，避免子进程挂住把采集队列永久卡住
+        let deadline = DispatchTime.now() + 5
+        while process.isRunning {
+            if DispatchTime.now() > deadline { process.terminate(); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
         process.waitUntilExit()
-        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// 设备号 → 硬件端口名（Ethernet / Wi‑Fi / Thunderbolt Bridge …）
