@@ -48,8 +48,6 @@ enum AccpsCollector {
                 vendorID: vendorId,
                 productID: productId,
                 updatedAt: Date()))
-            _ = vendorId
-            _ = productId
         }
         return result
     }

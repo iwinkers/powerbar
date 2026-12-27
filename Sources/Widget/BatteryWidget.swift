@@ -4,19 +4,21 @@ import SwiftUI
 struct BatteryEntry: TimelineEntry {
     let date: Date
     let snapshot: BatterySnapshot?
+    let prefs: WidgetPrefs
 }
 
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> BatteryEntry {
-        BatteryEntry(date: Date(), snapshot: nil)
+        BatteryEntry(date: Date(), snapshot: nil, prefs: .default)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (BatteryEntry) -> Void) {
-        completion(BatteryEntry(date: Date(), snapshot: SharedStore.load()))
+        // 偏好只在 Provider 层读一次，随 entry 传入视图；视图重绘不再每帧读盘解码
+        completion(BatteryEntry(date: Date(), snapshot: SharedStore.load(), prefs: SharedStore.loadPrefs()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BatteryEntry>) -> Void) {
-        let entry = BatteryEntry(date: Date(), snapshot: SharedStore.load())
+        let entry = BatteryEntry(date: Date(), snapshot: SharedStore.load(), prefs: SharedStore.loadPrefs())
         completion(Timeline(entries: [entry],
                            policy: .after(Date().addingTimeInterval(900))))
     }
@@ -29,7 +31,7 @@ struct BatteryWidgetView: View {
     @Environment(\.colorScheme) private var scheme
 
     private var devices: [BatteryDevice] {
-        let prefs = SharedStore.loadPrefs()
+        let prefs = entry.prefs
         let hidden = Set(prefs.hiddenIDs)
         let orderScheme = WidgetOrderScheme(rawValue: prefs.orderScheme) ?? .phoneWatchPad
         let visible = (entry.snapshot?.devices ?? []).filter { !hidden.contains($0.id) }

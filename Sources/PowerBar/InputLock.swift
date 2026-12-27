@@ -98,7 +98,8 @@ final class InputLockManager: NSObject, ObservableObject {
     /// 重新枚举本机已启用的键盘输入源（打开面板或系统输入法变化时调用）
     func reloadSources() {
         guard let listRaw = TISCreateInputSourceList(nil, false) else { return }
-        let list = listRaw.takeUnretainedValue() as CFArray
+        // Create 接口返回 +1 引用，takeRetainedValue 交由 ARC 释放，避免 CFArray 泄漏
+        let list = listRaw.takeRetainedValue() as CFArray
         var items: [InputSourceItem] = []
         var refs: [String: TISInputSource] = [:]
         for i in 0..<CFArrayGetCount(list) {
@@ -140,21 +141,23 @@ final class InputLockManager: NSObject, ObservableObject {
     // MARK: - 后台轮询
 
     private func poll() {
-        axTrusted = AXIsProcessTrusted()
+        let trusted = AXIsProcessTrusted()
+        axTrusted = trusted
         guard enabled, !selectedID.isEmpty, let target = refs[selectedID] else { return }
         guard let currentRaw = TISCopyCurrentKeyboardInputSource() else { return }
-        let current = currentRaw.takeUnretainedValue()
+        // Copy 接口返回 +1 引用，takeRetainedValue 交由 ARC 释放，避免输入源引用泄漏
+        let current = currentRaw.takeRetainedValue()
         guard let curID = propString(current, kTISPropertyInputSourceID) else { return }
         guard curID != selectedID else { return }
         // 关闭「特殊框也锁定」且当前聚焦在搜索框 / 密码框时，跳过本次切回
-        if !specialFieldsLocked, focusedInSpecialField() { return }
+        if !specialFieldsLocked, focusedInSpecialField(trusted: trusted) { return }
         _ = TISSelectInputSource(target)
     }
 
     // MARK: - 辅助功能：识别聚焦的特殊输入框
 
-    private func focusedInSpecialField() -> Bool {
-        guard AXIsProcessTrusted() else { return false }
+    private func focusedInSpecialField(trusted: Bool) -> Bool {
+        guard trusted else { return false }
         let system = AXUIElementCreateSystemWide()
         var focused: AnyObject?
         guard AXUIElementCopyAttributeValue(system, "AXFocusedUIElement" as CFString, &focused) == .success,

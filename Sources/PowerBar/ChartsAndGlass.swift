@@ -21,6 +21,12 @@ struct Sparkline: View {
             let maxV = bounds.max
             let minV = Swift.min(bounds.min, maxV)
             let span = max(maxV - minV, 1)
+            // 坐标先算一次，折线与填充两条 Path 复用，避免重复逐点换算
+            let pts: [CGPoint] = samples.enumerated().map { i, v in
+                let x = geo.size.width * CGFloat(i) / CGFloat(samples.count - 1)
+                let y = geo.size.height - geo.size.height * CGFloat((v - minV) / span) * 0.9 - geo.size.height * 0.05
+                return CGPoint(x: x, y: y)
+            }
             ZStack {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color(nsColor: .textBackgroundColor).opacity(0.35))
@@ -33,19 +39,15 @@ struct Sparkline: View {
 
                 if samples.count > 1 {
                     Path { path in
-                        for (i, v) in samples.enumerated() {
-                            let x = geo.size.width * CGFloat(i) / CGFloat(samples.count - 1)
-                            let y = geo.size.height - geo.size.height * CGFloat((v - minV) / span) * 0.9 - geo.size.height * 0.05
-                            if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                        for p in pts {
+                            if p == pts[0] { path.move(to: p) } else { path.addLine(to: p) }
                         }
                     }
                     .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
 
                     Path { path in
-                        for (i, v) in samples.enumerated() {
-                            let x = geo.size.width * CGFloat(i) / CGFloat(samples.count - 1)
-                            let y = geo.size.height - geo.size.height * CGFloat((v - minV) / span) * 0.9 - geo.size.height * 0.05
-                            if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                        for p in pts {
+                            if p == pts[0] { path.move(to: p) } else { path.addLine(to: p) }
                         }
                         path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height))
                         path.addLine(to: CGPoint(x: 0, y: geo.size.height))

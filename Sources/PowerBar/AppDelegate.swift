@@ -667,25 +667,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         updateStatusTitle()
     }
 
-    @objc private func handleClick() {
-        guard let event = NSApp.currentEvent else { return }
-        if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
-            showMenu()
-        } else {
-            togglePopover()
-        }
-    }
-
-    // MARK: - 图标随外观切换
-
-    @objc private func appearanceChanged() {
-        updateAppIcon()
-    }
-
-    private func updateAppIcon() {
-        // 保留空实现：图标交由 Assets.car 的 Aqua / DarkAqua 变体决定
-    }
-
     private func togglePopover() {
         guard let button = statusItem.button else { return }
         if popover.isShown {
@@ -1042,7 +1023,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    @objc private func menuOpenDetail() { togglePopover() }
     @objc private func menuQuit() { NSApp.terminate(nil) }
 
     /// 在桌面新建对应类型的空白文件；重名自动追加序号（未命名 1、未命名 2…）
@@ -1063,13 +1043,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let url = region.url else { return }
         AppLogger.shared.update("打开 App Store 地区商店：\(region.label) \(url.absoluteString)")
         NSWorkspace.shared.open(url)
-    }
-
-    @objc private func menuSetInterval(_ sender: NSMenuItem) {
-        if let value = sender.representedObject as? Double {
-            model.interval = value
-            UserDefaults.standard.set(value, forKey: "refreshInterval")
-        }
     }
 
     private var appVersion: String {
@@ -1173,16 +1146,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self else { return }
             self.model.loginOn = SMAppService.mainApp.status == .enabled
-        }
-    }
-
-    @objc private func menuToggleAutoUpdate() {
-        model.autoUpdateEnabled.toggle()
-    }
-
-    private func openLoginItemsSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
-            NSWorkspace.shared.open(url)
         }
     }
 }
