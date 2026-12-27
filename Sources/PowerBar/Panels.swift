@@ -210,12 +210,13 @@ enum StoreRegion: String, CaseIterable {
 struct MenuPanelView: View {
     @ObservedObject var model: PowerModel
     let history: [(month: String, wh: Double)]
-    let onToggleLogin: () -> Void
-    let onCheckUpdate: () -> Void
-    let onShowLog: () -> Void
     let onAbout: () -> Void
     let onQuit: () -> Void
     let onResize: () -> Void
+    /// 点击「设置」：在该行右侧弹出设置二级面板
+    let onShowSettings: () -> Void
+    /// 注册设置面板锚点视图，供二级面板定位
+    let onSettingsAnchor: (NSView) -> Void
     /// 点击「端口占用」：在该行右侧弹出二级端口面板
     let onShowPorts: () -> Void
     /// 注册锚点视图，供二级面板定位
@@ -523,15 +524,25 @@ struct MenuPanelView: View {
 
             Divider()
 
-            Toggle("充电到 90% 提醒", isOn: $model.chargeNotifyEnabled)
-            Toggle("电量低于 10% 提醒", isOn: $model.lowNotifyEnabled)
-            Toggle("外设电量低于 20% 提醒", isOn: $model.peripheralNotifyEnabled)
-            Toggle("磁盘 / 内存 / 温度告警", isOn: $model.systemAlertEnabled)
-
-            Toggle("开机自启动", isOn: Binding(get: { model.loginOn }, set: { _ in onToggleLogin() }))
-            Button("检查更新") { onCheckUpdate() }
-            Button("打开日志") { onShowLog() }
-            Toggle("自动更新", isOn: $model.autoUpdateEnabled)
+            Button {
+                onShowSettings()
+            } label: {
+                HStack(spacing: 8) {
+                    rowIcon("gearshape")
+                    Text("设置")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onSettingsAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
 
             Button(action: onAbout) {
                 HStack {
@@ -579,6 +590,41 @@ struct MenuPanelView: View {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         return "小电表 \(v)（build \(b)）"
+    }
+}
+
+/// 设置二级面板：提醒/告警开关、自启动、自动更新、检查更新与打开日志
+struct SettingsSidePanelView: View {
+    @ObservedObject var model: PowerModel
+    let onToggleLogin: () -> Void
+    let onCheckUpdate: () -> Void
+    let onShowLog: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("提醒与告警")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Divider()
+
+            Toggle("充电到 90% 提醒", isOn: $model.chargeNotifyEnabled)
+            Toggle("电量低于 10% 提醒", isOn: $model.lowNotifyEnabled)
+            Toggle("外设电量低于 20% 提醒", isOn: $model.peripheralNotifyEnabled)
+            Toggle("磁盘 / 内存 / 温度告警", isOn: $model.systemAlertEnabled)
+
+            Divider()
+
+            Toggle("开机自启动", isOn: Binding(get: { model.loginOn }, set: { _ in onToggleLogin() }))
+            Toggle("自动更新", isOn: $model.autoUpdateEnabled)
+
+            HStack(spacing: 8) {
+                Button("检查更新") { onCheckUpdate() }
+                Button("打开日志") { onShowLog() }
+            }
+        }
+        .padding(14)
+        .frame(width: 330)
+        .background(LiquidGlassBackground(strength: model.glassStrength))
     }
 }
 

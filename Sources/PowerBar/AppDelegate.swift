@@ -99,6 +99,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cleanKeyboardPopover: NSPopover!
     private var cleanKeyboardHost: NSHostingController<KeyboardCleanSidePanelView>!
     private var cleanKeyboardAnchor: NSView?
+    private var settingsPopover: NSPopover!
+    private var settingsHost: NSHostingController<SettingsSidePanelView>!
+    private var settingsAnchor: NSView?
     private let cleanKeyboardManager = KeyboardCleanManager()
     private let speedManager = SpeedTestManager()
     private let model = PowerModel()
@@ -219,6 +222,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cleanKeyboardPopover.contentViewController = cleanKeyboardHost
         cleanKeyboardHost.view.layoutSubtreeIfNeeded()
         cleanKeyboardPopover.contentSize = cleanKeyboardHost.view.fittingSize
+
+        // 设置二级面板：从「设置」行右侧滑出
+        settingsPopover = NSPopover()
+        settingsPopover.behavior = .transient
+        settingsHost = NSHostingController(rootView: makeSettingsPanel())
+        settingsPopover.contentViewController = settingsHost
+        settingsHost.view.layoutSubtreeIfNeeded()
+        settingsPopover.contentSize = settingsHost.view.fittingSize
 
         volumeEngine.start()
         inputLockManager.start()
@@ -717,12 +728,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MenuPanelView(
             model: model,
             history: model.energyHistory(),
-            onToggleLogin: { [weak self] in self?.menuToggleLogin() },
-            onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
-            onShowLog: { [weak self] in self?.menuOpenLog() },
             onAbout: { [weak self] in self?.menuAbout() },
             onQuit: { [weak self] in self?.menuQuit() },
             onResize: { [weak self] in self?.refitMenu() },
+            onShowSettings: { [weak self] in self?.toggleSettingsSide() },
+            onSettingsAnchor: { [weak self] view in self?.settingsAnchor = view },
             onShowPorts: { [weak self] in self?.togglePortSide() },
             onPortAnchor: { [weak self] view in self?.portAnchor = view },
             onShowTopApps: { [weak self] in self?.togglePowerSide() },
@@ -785,6 +795,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeCleanKeyboardPanel() -> KeyboardCleanSidePanelView {
         KeyboardCleanSidePanelView(model: model, manager: cleanKeyboardManager)
+    }
+
+    private func makeSettingsPanel() -> SettingsSidePanelView {
+        SettingsSidePanelView(
+            model: model,
+            onToggleLogin: { [weak self] in self?.menuToggleLogin() },
+            onCheckUpdate: { [weak self] in self?.checkUpdate(silent: false) },
+            onShowLog: { [weak self] in self?.menuOpenLog() }
+        )
     }
 
     /// 能耗二级面板：锚定在对应菜单行右侧，再次点击收起
@@ -928,6 +947,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cleanKeyboardPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
+    /// 设置二级面板：锚定在「设置」行右侧，再次点击收起
+    private func toggleSettingsSide() {
+        if settingsPopover.isShown {
+            settingsPopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: settingsPopover)
+        guard let anchor = settingsAnchor else { return }
+        settingsHost.rootView = makeSettingsPanel()
+        settingsHost.view.layoutSubtreeIfNeeded()
+        settingsPopover.contentSize = settingsHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        settingsPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
     /// 关闭除指定面板外的其余二级浮层，保证同一时间只显示一个侧面板
     private func closeOtherSides(except active: NSPopover) {
         if portPopover !== active && portPopover.isShown { portPopover.performClose(nil) }
@@ -939,6 +975,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if volumePopover !== active && volumePopover.isShown { volumePopover.performClose(nil) }
         if inputLockPopover !== active && inputLockPopover.isShown { inputLockPopover.performClose(nil) }
         if cleanKeyboardPopover !== active && cleanKeyboardPopover.isShown { cleanKeyboardPopover.performClose(nil) }
+        if settingsPopover !== active && settingsPopover.isShown { settingsPopover.performClose(nil) }
     }
 
     /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
@@ -980,6 +1017,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if volumePopover.isShown { volumePopover.performClose(nil) }
         if inputLockPopover.isShown { inputLockPopover.performClose(nil) }
         if cleanKeyboardPopover.isShown { cleanKeyboardPopover.performClose(nil) }
+        if settingsPopover.isShown { settingsPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
         // 打开右键面板时强制刷新端口占用与活动榜单（能耗/磁盘/网络），供二级面板展示最新聚合结果
