@@ -1,8 +1,8 @@
 {
-  "version": "1.40.139",
-  "build": 206,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885762115902475.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.139/PowerBar-1.40.139.dmg",
-  "notes": "右键面板新增「切换商店」：下拉选择中国大陆、中国台北，在浏览器打开对应地区 App Store 网页（不改动本机 Apple ID 商店地区）。",
+  "version": "1.40.140",
+  "build": 207,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885763709617180.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.140/PowerBar-1.40.140.dmg",
+  "notes": "右键面板「切换商店」：中国大陆、中国台北改为经 itms-apps 深链唤起本机 App Store 对应地区商店（不改动本机 Apple ID 商店地区）。",
   "releasedAt": "2026-12-28"
 }

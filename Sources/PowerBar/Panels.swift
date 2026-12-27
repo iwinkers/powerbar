@@ -184,7 +184,7 @@ enum NewFileKind: String, CaseIterable {
     }
 }
 
-/// App Store 地区商店：仅在浏览器打开对应地区页面，不改动本机 Apple ID 商店地区
+/// App Store 地区商店：仅唤起 App Store 对应地区商店深链，不改动本机 Apple ID 商店地区
 enum StoreRegion: String, CaseIterable {
     case cn, tw
 
@@ -197,8 +197,8 @@ enum StoreRegion: String, CaseIterable {
 
     var url: URL? {
         switch self {
-        case .cn: URL(string: "https://apps.apple.com/cn/")
-        case .tw: URL(string: "https://apps.apple.com/tw/")
+        case .cn: URL(string: "itms-apps://itunes.apple.com/WebObjects/MZStore.woa/wa/resetAndRedirect?dsf=143465&cc=cn")
+        case .tw: URL(string: "itms-apps://itunes.apple.com/WebObjects/MZStore.woa/wa/resetAndRedirect?dsf=143470&cc=tw")
         }
     }
 }

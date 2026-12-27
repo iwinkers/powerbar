@@ -1019,7 +1019,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func menuOpenStore(_ region: StoreRegion) {
         guard let url = region.url else { return }
-        AppLogger.shared.update("打开 App Store 地区页面：\(region.label) \(url.absoluteString)")
+        AppLogger.shared.update("打开 App Store 地区商店：\(region.label) \(url.absoluteString)")
         NSWorkspace.shared.open(url)
     }
 
