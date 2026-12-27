@@ -1,8 +1,8 @@
 {
-  "version": "1.40.128",
-  "build": 195,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885748017850649.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.128/PowerBar-1.40.128.dmg",
-  "notes": "统一右键面板图标尺寸与垂直对齐，图标与文字基线对齐。",
+  "version": "1.40.129",
+  "build": 196,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885748479482896.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.129/PowerBar-1.40.129.dmg",
+  "notes": "应用音量面板过滤系统后台服务与扩展，只列出用户安装的应用。",
   "releasedAt": "2026-12-28"
 }

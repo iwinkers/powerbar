@@ -561,7 +561,7 @@ final class VolumeEngine: NSObject, ObservableObject {
             guard let pid = object.read(kAudioProcessPropertyPID, as: pid_t.self),
                   pid != ownPID, pid > 0, Self.belongsToUser(pid) else { continue }
             let isRunning = (object.read(kAudioProcessPropertyIsRunningOutput, as: UInt32.self) ?? 0) != 0
-            guard let owner = Self.owningApp(of: pid) else { continue }
+            guard let owner = Self.owningApp(of: pid), Self.isVisibleUserApp(owner) else { continue }
             let key = owner.bundleIdentifier ?? "pid:\(owner.processIdentifier)"
 
             var app = byApp[key] ?? AudioApp(
@@ -593,8 +593,18 @@ final class VolumeEngine: NSObject, ObservableObject {
 
     private static func userApp(_ pid: pid_t) -> NSRunningApplication? {
         guard let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier != nil,
-              app.activationPolicy != .prohibited else { return nil }
+              app.activationPolicy != .prohibited,
+              isVisibleUserApp(app) else { return nil }
         return app
+    }
+
+    /// 仅保留用户安装的可见应用；剔除系统守护进程、XPC 服务与扩展（.appex/.xpc/PlugIns）。
+    private static func isVisibleUserApp(_ app: NSRunningApplication) -> Bool {
+        guard let path = app.bundleURL?.path else { return false }
+        if path.contains(".appex/") || path.contains(".xpc/") || path.contains("/PlugIns/") { return false }
+        if path.hasPrefix("/System/") || path.hasPrefix("/usr/") || path.hasPrefix("/opt/") { return false }
+        if path.hasPrefix("/Library/") { return false }
+        return true
     }
 
     private static func processInfo(_ pid: pid_t) -> kinfo_proc? {
