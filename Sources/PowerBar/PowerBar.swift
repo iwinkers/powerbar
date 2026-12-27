@@ -2503,6 +2503,29 @@ struct DetailView: View {
 }
 
 
+/// 桌面可新建的空白文件类型
+enum NewFileKind: String, CaseIterable {
+    case txt, word, excel, powerpoint
+
+    var label: String {
+        switch self {
+        case .txt: "TXT"
+        case .word: "Word"
+        case .excel: "Excel"
+        case .powerpoint: "PowerPoint"
+        }
+    }
+
+    var ext: String {
+        switch self {
+        case .txt: "txt"
+        case .word: "docx"
+        case .excel: "xlsx"
+        case .powerpoint: "pptx"
+        }
+    }
+}
+
 /// 右键弹出的自定义玻璃面板：菜条目走 SwiftUI，半透明毛玻璃液态底，操作回调给 AppDelegate
 struct MenuPanelView: View {
     @ObservedObject var model: PowerModel
@@ -2542,6 +2565,8 @@ struct MenuPanelView: View {
     let onToggleDevice: (String) -> Void
     /// 切换小组件排序方案
     let onSetOrderScheme: (String) -> Void
+    /// 在桌面新建对应类型的空白文件
+    let onNewFile: (NewFileKind) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -2664,6 +2689,12 @@ struct MenuPanelView: View {
             }
             .buttonStyle(.plain)
             .noFocusEffect()
+
+            Menu {
+                ForEach(NewFileKind.allCases, id: \.self) { kind in
+                    Button(kind.label) { onNewFile(kind) }
+                }
+            } label: { rowLabel("在桌面新建") }
 
             Divider()
 
@@ -4639,7 +4670,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onDeviceAnchor: { [weak self] view in self?.deviceAnchor = view },
             onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
             onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
-            onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) }
+            onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) },
+            onNewFile: { [weak self] kind in self?.menuNewFile(kind) }
         )
     }
 
@@ -4818,6 +4850,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func menuOpenDetail() { togglePopover() }
     @objc private func menuQuit() { NSApp.terminate(nil) }
+
+    /// 在桌面新建对应类型的空白文件；重名自动追加序号（未命名 1、未命名 2…）
+    private func menuNewFile(_ kind: NewFileKind) {
+        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory())
+        let base = "未命名"
+        var index = 0
+        var url = desktop.appendingPathComponent("\(base).\(kind.ext)")
+        while FileManager.default.fileExists(atPath: url.path) {
+            index += 1
+            url = desktop.appendingPathComponent("\(base) \(index).\(kind.ext)")
+        }
+        FileManager.default.createFile(atPath: url.path, contents: Data())
+    }
 
     @objc private func menuSetInterval(_ sender: NSMenuItem) {
         if let value = sender.representedObject as? Double {
