@@ -71,7 +71,7 @@ enum BatteryCollector {
         var level = obj["level"] as? Int
         let charging = obj["isCharging"] as? Bool ?? false
         if let ts = obj["updatedAt"] as? String,
-           let date = ISO8601DateFormatter().date(from: ts),
+           let date = Self.isoFormatter.date(from: ts),
            Date().timeIntervalSince(date) > 300 {
             level = nil
         }
@@ -88,6 +88,8 @@ enum BatteryCollector {
     private static var dirPath: String {
         NSHomeDirectory() + "/Library/Application Support/PowerBar"
     }
+
+    private static let isoFormatter = ISO8601DateFormatter()
 
     // MARK: - 本机内置电池
 

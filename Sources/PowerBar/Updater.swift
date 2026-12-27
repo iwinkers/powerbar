@@ -292,7 +292,19 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
+        let errPipe = Pipe()
+        p.standardError = errPipe
+        // stderr 独立并发读取，避免错误输出塞满管道缓冲区导致等待退出死锁
+        DispatchQueue.global(qos: .utility).async {
+            _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+        }
         do { try p.run() } catch { return -1 }
+        // 20 秒超时兜底：工具挂住时强制终止，避免安装后台队列被永久卡住
+        let deadline = DispatchTime.now() + .seconds(20)
+        while p.isRunning {
+            if DispatchTime.now() > deadline { p.terminate(); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
         p.waitUntilExit()
         return p.terminationStatus
     }

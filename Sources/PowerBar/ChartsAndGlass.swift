@@ -14,8 +14,12 @@ struct Sparkline: View {
 
     var body: some View {
         GeometryReader { geo in
-            let maxV = max(samples.max() ?? 1, 1)
-            let minV = min(samples.min() ?? 0, maxV)
+            // 一次遍历求极值，避免 max() / min() 两次扫过 samples
+            let bounds = samples.reduce((max: 1.0, min: 0.0)) { acc, v in
+                (max: Swift.max(acc.max, v), min: Swift.min(acc.min, v))
+            }
+            let maxV = bounds.max
+            let minV = Swift.min(bounds.min, maxV)
             let span = max(maxV - minV, 1)
             ZStack {
                 RoundedRectangle(cornerRadius: 8)

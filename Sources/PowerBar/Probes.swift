@@ -600,9 +600,20 @@ enum PortProbe {
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
         process.arguments = ["-json", "SPThunderboltDataType", "SPDisplaysDataType", "SPPrintersDataType"]
         let pipe = Pipe()
+        let errPipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = Pipe()
+        process.standardError = errPipe
+        // stderr 独立并发读取，避免错误输出塞满管道缓冲区导致等待 stdout 死锁
+        DispatchQueue.global(qos: .utility).async {
+            _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+        }
         do { try process.run() } catch { return nil }
+        // 6 秒超时兜底：system_profiler 偶发挂住时强制终止，避免永久卡住端口扫描队列
+        let deadline = DispatchTime.now() + .seconds(6)
+        while process.isRunning {
+            if DispatchTime.now() > deadline { process.terminate(); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
         process.waitUntilExit()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -633,9 +644,20 @@ enum PortProbe {
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/ioreg")
         process.arguments = ["-c", "IOUSBHostDevice", "-r", "-d", "1", "-w", "0"]
         let pipe = Pipe()
+        let errPipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = Pipe()
+        process.standardError = errPipe
+        // stderr 独立并发读取，避免错误输出塞满管道缓冲区导致等待 stdout 死锁
+        DispatchQueue.global(qos: .utility).async {
+            _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+        }
         do { try process.run() } catch { return [] }
+        // 5 秒超时兜底：超时强制终止，避免 ioreg 挂住卡住扫描队列
+        let deadline = DispatchTime.now() + .seconds(5)
+        while process.isRunning {
+            if DispatchTime.now() > deadline { process.terminate(); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
         process.waitUntilExit()
         let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
 

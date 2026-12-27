@@ -44,13 +44,12 @@ enum IDeviceCollector {
 
         var result: [BatteryDevice] = []
         var seen: Set<String> = []
+        var enumerated = Set(live)
 
         for udid in candidates {
             // 连接预热：让设备挂到 usbmuxd；同时拿到配对 Watch 的输出
             let connectOut = run(path: "\(binDir)/comptest", arguments: [udid], timeout: 6)
 
-            // 重新枚举，预热后设备可能才出现
-            let enumerated = Set(enumerateUDIDs(flag: "-n") + enumerateUDIDs(flag: "-l"))
             if let device = readDevice(udid: udid, binDir: binDir, enumerated: enumerated) {
                 result.append(device)
                 seen.insert(udid)
@@ -187,15 +186,19 @@ enum IDeviceCollector {
             _ = errPipe.fileHandleForReading.readDataToEndOfFile()
         }
 
-        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(timeout)) {
-            if task.isRunning { task.terminate() }
-        }
         do {
             try task.run()
         } catch {
             log("run 失败: \(path) \(arguments) — \(error.localizedDescription)")
             return nil
         }
+        // 超时兜底：同步轮询 deadline，超时强制终止；随后 waitUntilExit 回收进程与管道句柄，避免残留子进程
+        let deadline = DispatchTime.now() + .seconds(timeout)
+        while task.isRunning {
+            if DispatchTime.now() > deadline { task.terminate(); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        task.waitUntilExit()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         return String(decoding: data, as: UTF8.self)
     }

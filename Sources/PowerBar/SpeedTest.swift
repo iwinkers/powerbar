@@ -127,8 +127,9 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
         totalBytes = 0
         startAt = Date()
         let t = session?.dataTask(with: url)
-        tasks.append(t!)
-        t?.resume()
+        guard let t else { finishIdle(); return }
+        tasks.append(t)
+        t.resume()
     }
 
     private func startDownload() {
@@ -144,9 +145,9 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
         startAt = Date()
         DispatchQueue.main.async { self.phase = .downloading; self.progress = 0; self.currentMbps = 0 }
         for _ in 0..<concurrency {
-            let t = session?.dataTask(with: url)
-            tasks.append(t!)
-            t?.resume()
+            guard let t = session?.dataTask(with: url) else { break }
+            tasks.append(t)
+            t.resume()
         }
     }
 
@@ -168,9 +169,9 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
         startAt = Date()
         DispatchQueue.main.async { self.phase = .uploading; self.progress = 0; self.currentMbps = 0 }
         for _ in 0..<concurrency {
-            let t = session?.uploadTask(with: req, from: payload)
-            tasks.append(t!)
-            t?.resume()
+            guard let t = session?.uploadTask(with: req, from: payload) else { break }
+            tasks.append(t)
+            t.resume()
         }
     }
 
