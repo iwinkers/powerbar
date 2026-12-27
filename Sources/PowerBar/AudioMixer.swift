@@ -399,6 +399,7 @@ final class VolumeEngine: NSObject, ObservableObject {
     private var listeners: [PropertyListener] = []
     private var timer: Timer?
     private var started = false
+    private var rulesSaveWork: DispatchWorkItem?
 
     private var defaultUID: String?
     private var defaultRate: Double = 48_000
@@ -438,6 +439,8 @@ final class VolumeEngine: NSObject, ObservableObject {
     }
 
     func stop() {
+        rulesSaveWork?.cancel()
+        saveRules()
         timer?.invalidate()
         timer = nil
         for tap in taps.values { tap.invalidate() }
@@ -452,18 +455,16 @@ final class VolumeEngine: NSObject, ObservableObject {
         let clamped = min(max(volume, 0), 1)
         if clamped >= 1.0 {
             rules[appID] = nil
-            saveRules()
+            scheduleSaveRules()
             if let tap = taps[appID] { remove(appID, tap, because: "恢复满音量") }
-            reconcile()
             return
         }
         rules[appID] = clamped
-        saveRules()
+        scheduleSaveRules()
         if let tap = taps[appID] {
             tap.setGain(clamped, immediately: false)
-        } else {
-            reconcile()
         }
+        // 无既有 tap 时不即时全量枚举重建，交给周期轮询/进程监听接管，避免拖动滑块阻塞主线程。
     }
 
     private func loadRules() {
@@ -475,13 +476,24 @@ final class VolumeEngine: NSObject, ObservableObject {
         UserDefaults.standard.set(rules, forKey: Self.rulesKey)
     }
 
+    /// 拖动滑块期间高频改动规则：延迟合并落盘，避免每档同步写盘阻塞主线程。
+    private func scheduleSaveRules() {
+        rulesSaveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveRules() }
+        rulesSaveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
     // MARK: 主循环
 
     func reconcile() {
         guard #available(macOS 14.2, *) else { return }
         refreshDefaultOutput()
         let apps = enumerateApps()
-        self.apps = apps
+        let ids = apps.map(\.id)
+        let prevIds = self.apps.map(\.id)
+        let listChanged = ids != prevIds || zip(apps, self.apps).contains { $0.name != $1.name || $0.isPlaying != $1.isPlaying }
+        if listChanged { self.apps = apps }
         guard let defaultUID else {
             for (id, tap) in taps { remove(id, tap, because: "无可用输出设备") }
             return

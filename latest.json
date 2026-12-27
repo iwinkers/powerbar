@@ -1,8 +1,8 @@
 {
-  "version": "1.40.129",
-  "build": 196,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885748479482896.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.129/PowerBar-1.40.129.dmg",
-  "notes": "应用音量面板过滤系统后台服务与扩展，只列出用户安装的应用。",
+  "version": "1.40.130",
+  "build": 197,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885751282380840.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.130/PowerBar-1.40.130.dmg",
+  "notes": "修复应用音量滑杆拖动卡顿：规则防抖落盘，拖动期不再触发全量进程枚举与整表重绘。",
   "releasedAt": "2026-12-28"
 }
