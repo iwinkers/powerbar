@@ -2695,6 +2695,9 @@ struct MenuPanelView: View {
                     Button(kind.label) { onNewFile(kind) }
                 }
             } label: { rowLabel("在桌面新建") }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
+            .noFocusEffect()
 
             Divider()
 
@@ -2704,6 +2707,9 @@ struct MenuPanelView: View {
                         Button(row.month.replacingOccurrences(of: "-", with: " 年 ") + " 月 ≈ " + PowerModel.whText(row.wh)) {}
                     }
                 } label: { rowLabel("历史用电") }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
+                .noFocusEffect()
             }
 
             Menu {
@@ -2735,8 +2741,25 @@ struct MenuPanelView: View {
                     }
                 }
             } label: { rowLabel("小组件设备") }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
+            .noFocusEffect()
 
-            Button("刷新小组件") { onRefreshWidget() }
+            Button {
+                onRefreshWidget()
+            } label: {
+                HStack {
+                    Text("刷新小组件")
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Divider()
 
@@ -2772,6 +2795,9 @@ struct MenuPanelView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Color.primary.opacity(0.07)))
     }
 
     /// 底部版本号行：小电表 1.40.9（build 76）
