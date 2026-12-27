@@ -1,8 +1,8 @@
 {
-  "version": "1.40.134",
-  "build": 201,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885756627581993.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.134/PowerBar-1.40.134.dmg",
-  "notes": "右键面板新增「清洁我的键盘」：可开关禁用实体键盘，开启后键盘按键与修饰键被忽略、鼠标触控板不受影响，便于清洁键盘；关闭开关即可恢复。",
+  "version": "1.40.135",
+  "build": 202,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885757036487738.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.135/PowerBar-1.40.135.dmg",
+  "notes": "右键面板「清洁我的键盘」改为限时禁用：开启后拦截实体键盘 10 分钟，倒计时结束自动恢复，也可随时关闭；鼠标与触控板不受影响。",
   "releasedAt": "2026-12-28"
 }

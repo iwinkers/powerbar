@@ -2,8 +2,8 @@
 //  KeyboardClean.swift
 //  小电表 · 清洁我的键盘
 //
-//  开启「禁用键盘」后，通过全局 CGEventTap 拦截实体键盘的按键 / 修饰键事件，
-//  使其不进入前台应用，便于清洁键盘时避免误触；关闭后解除拦截。
+//  开启「禁用键盘 10 分钟」后，通过全局 CGEventTap 拦截实体键盘的按键 / 修饰键事件，
+//  使其不进入前台应用，便于清洁键盘时避免误触；倒计时结束自动恢复，也可随时手动关闭。
 //  鼠标 / 触控板事件不在拦截范围内。开关为本次会话内存态，重启默认关闭。
 
 import AppKit
@@ -12,16 +12,26 @@ import SwiftUI
 
 final class KeyboardCleanManager: NSObject, ObservableObject {
 
+    /// 单次禁用时长（秒）：10 分钟，到期自动恢复
+    static let duration: Int = 600
+
     /// 禁用键盘开关（本次会话内存态，不持久化，重启默认关闭）
     @Published var disabled: Bool = false {
-        didSet { applyTap() }
+        didSet {
+            if disabled { startCountdown() } else { stopCountdown() }
+            applyTap()
+        }
     }
+
+    /// 剩余禁用秒数（开启后每秒递减，到期自动归零恢复）
+    @Published private(set) var remainingSeconds: Int = duration
 
     /// 无障碍（辅助功能）是否已授权（全局事件 tap 需要）
     @Published private(set) var axTrusted: Bool = AXIsProcessTrusted()
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var timer: Timer?
 
     override init() {
         super.init()
@@ -32,6 +42,7 @@ final class KeyboardCleanManager: NSObject, ObservableObject {
     }
 
     func stop() {
+        stopCountdown()
         destroyTap()
     }
 
@@ -47,6 +58,28 @@ final class KeyboardCleanManager: NSObject, ObservableObject {
     func openAccessibilitySettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility") else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    // MARK: - 倒计时
+
+    private func startCountdown() {
+        timer?.invalidate()
+        remainingSeconds = Self.duration
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            if self.remainingSeconds <= 1 {
+                // 到期自动关闭：didSet 会停表并销毁 tap
+                self.disabled = false
+            } else {
+                self.remainingSeconds -= 1
+            }
+        }
+    }
+
+    private func stopCountdown() {
+        timer?.invalidate()
+        timer = nil
+        remainingSeconds = Self.duration
     }
 
     // MARK: - 事件 tap
@@ -120,6 +153,10 @@ struct KeyboardCleanSidePanelView: View {
     @ObservedObject var model: PowerModel
     @ObservedObject var manager: KeyboardCleanManager
 
+    private var remainingText: String {
+        String(format: "%02d:%02d", manager.remainingSeconds / 60, manager.remainingSeconds % 60)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 6) {
@@ -130,12 +167,19 @@ struct KeyboardCleanSidePanelView: View {
             }
             Divider()
 
-            Toggle("禁用键盘", isOn: $manager.disabled)
+            Toggle("禁用键盘 10 分钟", isOn: $manager.disabled)
 
-            Text("开启后实体键盘按键将被忽略，便于清洁键盘；鼠标与触控板不受影响。再次关闭开关即可恢复。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
+            if manager.disabled {
+                Text("剩余 \(remainingText)，10 分钟后自动恢复键盘；鼠标与触控板不受影响。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            } else {
+                Text("开启后实体键盘按键将被忽略 10 分钟，便于清洁键盘；鼠标与触控板不受影响。到期自动恢复，也可随时关闭开关。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
 
             if !manager.axTrusted {
                 Text("拦截键盘事件需要\(InputLockManager.axPermissionName)权限：系统设置 → 隐私与安全性 → \(InputLockManager.axPermissionName)，允许小电表。未授权时无法禁用键盘。")
