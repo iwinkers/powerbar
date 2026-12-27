@@ -1,8 +1,8 @@
 {
-  "version": "1.40.131",
-  "build": 198,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885751745458250.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.131/PowerBar-1.40.131.dmg",
-  "notes": "消除应用音量面板周期性掉帧：进程枚举（系统查询、应用回溯、取图标）移到后台队列，主线程只做列表刷新与音频接管。",
+  "version": "1.40.132",
+  "build": 199,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885755071838243.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.132/PowerBar-1.40.132.dmg",
+  "notes": "右键面板新增「锁定输入法」：可开关锁定、选择要固定的输入法，并可选地址栏/密码框是否也强制锁定；被切到别的输入法后自动切回所选。",
   "releasedAt": "2026-12-28"
 }

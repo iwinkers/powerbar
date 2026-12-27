@@ -2563,6 +2563,10 @@ struct MenuPanelView: View {
     let onShowVolume: () -> Void
     /// 注册应用音量锚点视图
     let onVolumeAnchor: (NSView) -> Void
+    /// 点击「锁定输入法」：在该行右侧弹出锁定输入法二级面板
+    let onShowInputLock: () -> Void
+    /// 注册锁定输入法锚点视图
+    let onInputLockAnchor: (NSView) -> Void
     /// 手动刷新小组件：重采电量并刷新时间线
     let onRefreshWidget: () -> Void
     /// 切换某台设备在小组件中的显示/隐藏
@@ -2696,6 +2700,27 @@ struct MenuPanelView: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onVolumeAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 锁定输入法：点击后在右侧弹出锁定输入法二级面板，口径与应用音量面板一致
+            Button {
+                onShowInputLock()
+            } label: {
+                HStack(spacing: 8) {
+                    rowIcon("keyboard")
+                    Text("锁定输入法")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onInputLockAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -4122,6 +4147,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var volumeHost: NSHostingController<VolumeSidePanelView>!
     private var volumeAnchor: NSView?
     private let volumeEngine = VolumeEngine()
+    private var inputLockPopover: NSPopover!
+    private var inputLockHost: NSHostingController<InputLockSidePanelView>!
+    private var inputLockAnchor: NSView?
+    private let inputLockManager = InputLockManager()
     private let speedManager = SpeedTestManager()
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
@@ -4225,7 +4254,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         volumeHost.view.layoutSubtreeIfNeeded()
         volumePopover.contentSize = volumeHost.view.fittingSize
 
+        // 锁定输入法二级面板：从「锁定输入法」行右侧滑出
+        inputLockPopover = NSPopover()
+        inputLockPopover.behavior = .transient
+        inputLockHost = NSHostingController(rootView: makeInputLockPanel())
+        inputLockPopover.contentViewController = inputLockHost
+        inputLockHost.view.layoutSubtreeIfNeeded()
+        inputLockPopover.contentSize = inputLockHost.view.fittingSize
+
         volumeEngine.start()
+        inputLockManager.start()
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -4739,6 +4777,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onDeviceAnchor: { [weak self] view in self?.deviceAnchor = view },
             onShowVolume: { [weak self] in self?.toggleVolumeSide() },
             onVolumeAnchor: { [weak self] view in self?.volumeAnchor = view },
+            onShowInputLock: { [weak self] in self?.toggleInputLockSide() },
+            onInputLockAnchor: { [weak self] view in self?.inputLockAnchor = view },
             onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
             onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
             onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) },
@@ -4774,6 +4814,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeVolumePanel() -> VolumeSidePanelView {
         VolumeSidePanelView(model: model, engine: volumeEngine)
+    }
+
+    private func makeInputLockPanel() -> InputLockSidePanelView {
+        InputLockSidePanelView(model: model, manager: inputLockManager)
     }
 
     /// 能耗二级面板：锚定在对应菜单行右侧，再次点击收起
@@ -4882,6 +4926,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         volumePopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
+    /// 锁定输入法二级面板：锚定在「锁定输入法」行右侧，再次点击收起
+    private func toggleInputLockSide() {
+        if inputLockPopover.isShown {
+            inputLockPopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: inputLockPopover)
+        guard let anchor = inputLockAnchor else { return }
+        inputLockManager.reloadSources()
+        inputLockHost.rootView = makeInputLockPanel()
+        inputLockHost.view.layoutSubtreeIfNeeded()
+        inputLockPopover.contentSize = inputLockHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        inputLockPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
     /// 关闭除指定面板外的其余二级浮层，保证同一时间只显示一个侧面板
     private func closeOtherSides(except active: NSPopover) {
         if portPopover !== active && portPopover.isShown { portPopover.performClose(nil) }
@@ -4891,6 +4953,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if devicePopover !== active && devicePopover.isShown { devicePopover.performClose(nil) }
         if speedPopover !== active && speedPopover.isShown { speedPopover.performClose(nil) }
         if volumePopover !== active && volumePopover.isShown { volumePopover.performClose(nil) }
+        if inputLockPopover !== active && inputLockPopover.isShown { inputLockPopover.performClose(nil) }
     }
 
     /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
@@ -4930,6 +4993,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if devicePopover.isShown { devicePopover.performClose(nil) }
         if speedPopover.isShown { speedPopover.performClose(nil) }
         if volumePopover.isShown { volumePopover.performClose(nil) }
+        if inputLockPopover.isShown { inputLockPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
         // 打开右键面板时强制刷新端口占用与活动榜单（能耗/磁盘/网络），供二级面板展示最新聚合结果
@@ -4944,6 +5008,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         volumeEngine.stop()
+        inputLockManager.stop()
     }
 
     @objc private func menuOpenDetail() { togglePopover() }
