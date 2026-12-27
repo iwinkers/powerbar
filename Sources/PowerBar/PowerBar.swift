@@ -2441,7 +2441,7 @@ struct DetailView: View {
 
             // CPU / 内存
             HStack(spacing: 8) {
-                SystemTile(title: "CPU", value: model.cpuPercentText,
+                SystemTile(title: "处理器", value: model.cpuPercentText,
                            ratio: max(0, model.cpuUsage), detail: cpuDetail)
                 SystemTile(title: "内存", value: memoryPercentText,
                            ratio: model.memoryUsage, detail: memoryDetail)
@@ -2559,6 +2559,10 @@ struct MenuPanelView: View {
     let onShowDevices: () -> Void
     /// 注册接口设备锚点视图
     let onDeviceAnchor: (NSView) -> Void
+    /// 点击「应用音量」：在该行右侧弹出应用音量二级面板
+    let onShowVolume: () -> Void
+    /// 注册应用音量锚点视图
+    let onVolumeAnchor: (NSView) -> Void
     /// 手动刷新小组件：重采电量并刷新时间线
     let onRefreshWidget: () -> Void
     /// 切换某台设备在小组件中的显示/隐藏
@@ -2666,6 +2670,26 @@ struct MenuPanelView: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onSpeedAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 应用音量：点击后在右侧弹出应用音量二级面板，口径与网速测试面板一致
+            Button {
+                onShowVolume()
+            } label: {
+                HStack {
+                    Text("应用音量")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onVolumeAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -4040,9 +4064,9 @@ enum BarGroup: String, CaseIterable {
 
     var label: String {
         switch self {
-        case .cpu: return "CPU"
-        case .memory: return "RAM"
-        case .disk: return "SSD"
+        case .cpu: return "处理器"
+        case .memory: return "内存"
+        case .disk: return "硬盘"
         }
     }
 
@@ -4079,6 +4103,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var speedPopover: NSPopover!
     private var speedHost: NSHostingController<SpeedSidePanelView>!
     private var speedAnchor: NSView?
+    private var volumePopover: NSPopover!
+    private var volumeHost: NSHostingController<VolumeSidePanelView>!
+    private var volumeAnchor: NSView?
+    private let volumeEngine = VolumeEngine()
     private let speedManager = SpeedTestManager()
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
@@ -4173,6 +4201,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         speedPopover.contentViewController = speedHost
         speedHost.view.layoutSubtreeIfNeeded()
         speedPopover.contentSize = speedHost.view.fittingSize
+
+        // 应用音量二级面板：从「应用音量」行右侧滑出
+        volumePopover = NSPopover()
+        volumePopover.behavior = .transient
+        volumeHost = NSHostingController(rootView: makeVolumePanel())
+        volumePopover.contentViewController = volumeHost
+        volumeHost.view.layoutSubtreeIfNeeded()
+        volumePopover.contentSize = volumeHost.view.fittingSize
+
+        volumeEngine.start()
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -4684,6 +4722,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onSpeedAnchor: { [weak self] view in self?.speedAnchor = view },
             onShowDevices: { [weak self] in self?.toggleDeviceSide() },
             onDeviceAnchor: { [weak self] view in self?.deviceAnchor = view },
+            onShowVolume: { [weak self] in self?.toggleVolumeSide() },
+            onVolumeAnchor: { [weak self] view in self?.volumeAnchor = view },
             onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
             onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
             onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) },
@@ -4715,6 +4755,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeSpeedPanel() -> SpeedSidePanelView {
         SpeedSidePanelView(model: model, speed: speedManager)
+    }
+
+    private func makeVolumePanel() -> VolumeSidePanelView {
+        VolumeSidePanelView(model: model, engine: volumeEngine)
     }
 
     /// 能耗二级面板：锚定在对应菜单行右侧，再次点击收起
@@ -4806,6 +4850,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         speedPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
+    /// 应用音量二级面板：锚定在「应用音量」行右侧，再次点击收起
+    private func toggleVolumeSide() {
+        if volumePopover.isShown {
+            volumePopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: volumePopover)
+        guard let anchor = volumeAnchor else { return }
+        volumeHost.rootView = makeVolumePanel()
+        volumeHost.view.layoutSubtreeIfNeeded()
+        volumePopover.contentSize = volumeHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        volumePopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
     /// 关闭除指定面板外的其余二级浮层，保证同一时间只显示一个侧面板
     private func closeOtherSides(except active: NSPopover) {
         if portPopover !== active && portPopover.isShown { portPopover.performClose(nil) }
@@ -4814,6 +4875,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if netPopover !== active && netPopover.isShown { netPopover.performClose(nil) }
         if devicePopover !== active && devicePopover.isShown { devicePopover.performClose(nil) }
         if speedPopover !== active && speedPopover.isShown { speedPopover.performClose(nil) }
+        if volumePopover !== active && volumePopover.isShown { volumePopover.performClose(nil) }
     }
 
     /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
@@ -4852,6 +4914,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if netPopover.isShown { netPopover.performClose(nil) }
         if devicePopover.isShown { devicePopover.performClose(nil) }
         if speedPopover.isShown { speedPopover.performClose(nil) }
+        if volumePopover.isShown { volumePopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
         // 打开右键面板时强制刷新端口占用与活动榜单（能耗/磁盘/网络），供二级面板展示最新聚合结果
@@ -4862,6 +4925,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuPopover.contentSize = menuHost.view.fittingSize
         menuPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        volumeEngine.stop()
     }
 
     @objc private func menuOpenDetail() { togglePopover() }
@@ -4954,7 +5021,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuAbout() {
         let alert = NSAlert()
         alert.messageText = "小电表 " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-        alert.informativeText = "菜单栏实时显示整机功耗（瓦特）。数据读取自 Apple SMC 电源传感器，含 CPU、GPU、内存、硬盘与接口的整体功耗，无需管理员权限。今日累计耗电按采样值积分估算。硬盘区展示读写速度、本次开机读写总量，内置 NVMe 盘另附温度、健康度、通电小时、电源循环、异常关机、严重警告与出厂累计读写。菜单栏另有 CPU / RAM / SSD 三组量柱，每 1 分钟刷新，顺序可在右键菜单调整。"
+        alert.informativeText = "菜单栏实时显示整机功耗（瓦特）。数据读取自 Apple SMC 电源传感器，含 CPU、GPU、内存、硬盘与接口的整体功耗，无需管理员权限。今日累计耗电按采样值积分估算。硬盘区展示读写速度、本次开机读写总量，内置 NVMe 盘另附温度、健康度、通电小时、电源循环、异常关机、严重警告与出厂累计读写。菜单栏另有 处理器 / 内存 / 硬盘 三组量柱，每 1 分钟刷新，顺序可在右键菜单调整。"
         alert.addButton(withTitle: "好")
         alert.runModal()
     }

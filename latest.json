@@ -1,8 +1,8 @@
 {
-  "version": "1.40.124",
-  "build": 191,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885741330133098.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.124/PowerBar-1.40.124.dmg",
-  "notes": "右键菜单「在桌面新建/小组件设备」补回下拉箭头；「刷新小组件」收窄为按文字宽度的纯文字按钮，与检查更新同款。",
-  "releasedAt": "2026-12-27"
+  "version": "1.40.125",
+  "build": 192,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885746607127639.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.125/PowerBar-1.40.125.dmg",
+  "notes": "菜单栏量柱标签改为处理器/内存/硬盘；右键菜单新增「应用音量」面板，可单独调节各发声应用的播放音量（0–100%，含静音）。",
+  "releasedAt": "2026-12-28"
 }

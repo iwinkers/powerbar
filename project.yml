@@ -24,14 +24,15 @@ targets:
       properties:
         CFBundleDisplayName: 小电表
         CFBundleName: 小电表
-        CFBundleShortVersionString: "1.40.124"
-        CFBundleVersion: "191"
+        CFBundleShortVersionString: "1.40.125"
+        CFBundleVersion: "192"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"
         CFBundleIconName: AppIcon
         NSHumanReadableCopyright: 少年先生
         NSBluetoothAlwaysUsageDescription: 用于读取已配对蓝牙键盘、鼠标等外设的电量与系统显示名称。
+        NSAudioCaptureUsageDescription: 用于在应用音量面板中单独调节各应用的播放音量。
         CFBundleURLTypes:
           - CFBundleURLName: com.shaonian.powerbar
             CFBundleURLSchemes:
@@ -63,8 +64,8 @@ targets:
       properties:
         CFBundleDisplayName: 设备电量
         CFBundleName: PowerBarWidget
-        CFBundleShortVersionString: "1.40.124"
-        CFBundleVersion: "191"
+        CFBundleShortVersionString: "1.40.125"
+        CFBundleVersion: "192"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
