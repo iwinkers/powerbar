@@ -2441,7 +2441,7 @@ struct DetailView: View {
 
             // CPU / 内存
             HStack(spacing: 8) {
-                SystemTile(title: "处理器", value: model.cpuPercentText,
+                SystemTile(title: "CPU", value: model.cpuPercentText,
                            ratio: max(0, model.cpuUsage), detail: cpuDetail)
                 SystemTile(title: "内存", value: memoryPercentText,
                            ratio: model.memoryUsage, detail: memoryDetail)
@@ -4088,9 +4088,9 @@ enum BarGroup: String, CaseIterable {
 
     var label: String {
         switch self {
-        case .cpu: return "处理器"
-        case .memory: return "内存"
-        case .disk: return "硬盘"
+        case .cpu: return "CPU"
+        case .memory: return "RAM"
+        case .disk: return "SSD"
         }
     }
 
@@ -5045,7 +5045,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuAbout() {
         let alert = NSAlert()
         alert.messageText = "小电表 " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-        alert.informativeText = "菜单栏实时显示整机功耗（瓦特）。数据读取自 Apple SMC 电源传感器，含 CPU、GPU、内存、硬盘与接口的整体功耗，无需管理员权限。今日累计耗电按采样值积分估算。硬盘区展示读写速度、本次开机读写总量，内置 NVMe 盘另附温度、健康度、通电小时、电源循环、异常关机、严重警告与出厂累计读写。菜单栏另有 处理器 / 内存 / 硬盘 三组量柱，每 1 分钟刷新，顺序可在右键菜单调整。"
+        alert.informativeText = "菜单栏实时显示整机功耗（瓦特）。数据读取自 Apple SMC 电源传感器，含 CPU、GPU、内存、硬盘与接口的整体功耗，无需管理员权限。今日累计耗电按采样值积分估算。硬盘区展示读写速度、本次开机读写总量，内置 NVMe 盘另附温度、健康度、通电小时、电源循环、异常关机、严重警告与出厂累计读写。菜单栏另有 CPU / RAM / SSD 三组量柱，每 1 分钟刷新，顺序可在右键菜单调整。"
         alert.addButton(withTitle: "好")
         alert.runModal()
     }

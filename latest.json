@@ -1,8 +1,8 @@
 {
-  "version": "1.40.126",
-  "build": 193,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885747202186324.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.126/PowerBar-1.40.126.dmg",
-  "notes": "右键面板各功能行补左侧系统图标，与右侧箭头对齐。",
+  "version": "1.40.127",
+  "build": 194,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885747527158788.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.127/PowerBar-1.40.127.dmg",
+  "notes": "菜单栏量柱标签改回 CPU / RAM / SSD。",
   "releasedAt": "2026-12-28"
 }
