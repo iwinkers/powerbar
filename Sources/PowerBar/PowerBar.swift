@@ -2567,6 +2567,10 @@ struct MenuPanelView: View {
     let onShowInputLock: () -> Void
     /// 注册锁定输入法锚点视图
     let onInputLockAnchor: (NSView) -> Void
+    /// 点击「清洁我的键盘」：在该行右侧弹出清洁键盘二级面板
+    let onShowCleanKeyboard: () -> Void
+    /// 注册清洁键盘锚点视图
+    let onCleanKeyboardAnchor: (NSView) -> Void
     /// 手动刷新小组件：重采电量并刷新时间线
     let onRefreshWidget: () -> Void
     /// 切换某台设备在小组件中的显示/隐藏
@@ -2721,6 +2725,27 @@ struct MenuPanelView: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onInputLockAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 清洁我的键盘：点击后在右侧弹出清洁键盘二级面板，口径与锁定输入法面板一致
+            Button {
+                onShowCleanKeyboard()
+            } label: {
+                HStack(spacing: 8) {
+                    rowIcon("sparkles")
+                    Text("清洁我的键盘")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onCleanKeyboardAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
@@ -4151,6 +4176,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var inputLockHost: NSHostingController<InputLockSidePanelView>!
     private var inputLockAnchor: NSView?
     private let inputLockManager = InputLockManager()
+    private var cleanKeyboardPopover: NSPopover!
+    private var cleanKeyboardHost: NSHostingController<KeyboardCleanSidePanelView>!
+    private var cleanKeyboardAnchor: NSView?
+    private let cleanKeyboardManager = KeyboardCleanManager()
     private let speedManager = SpeedTestManager()
     private let model = PowerModel()
     private var barOrder: [BarGroup] = BarGroup.load()
@@ -4262,8 +4291,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inputLockHost.view.layoutSubtreeIfNeeded()
         inputLockPopover.contentSize = inputLockHost.view.fittingSize
 
+        // 清洁我的键盘二级面板：从「清洁我的键盘」行右侧滑出
+        cleanKeyboardPopover = NSPopover()
+        cleanKeyboardPopover.behavior = .transient
+        cleanKeyboardHost = NSHostingController(rootView: makeCleanKeyboardPanel())
+        cleanKeyboardPopover.contentViewController = cleanKeyboardHost
+        cleanKeyboardHost.view.layoutSubtreeIfNeeded()
+        cleanKeyboardPopover.contentSize = cleanKeyboardHost.view.fittingSize
+
         volumeEngine.start()
         inputLockManager.start()
+        cleanKeyboardManager.start()
 
         if CommandLine.arguments.contains("--demo") {
             popover.behavior = .applicationDefined
@@ -4779,6 +4817,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onVolumeAnchor: { [weak self] view in self?.volumeAnchor = view },
             onShowInputLock: { [weak self] in self?.toggleInputLockSide() },
             onInputLockAnchor: { [weak self] view in self?.inputLockAnchor = view },
+            onShowCleanKeyboard: { [weak self] in self?.toggleCleanKeyboardSide() },
+            onCleanKeyboardAnchor: { [weak self] view in self?.cleanKeyboardAnchor = view },
             onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
             onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
             onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) },
@@ -4818,6 +4858,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeInputLockPanel() -> InputLockSidePanelView {
         InputLockSidePanelView(model: model, manager: inputLockManager)
+    }
+
+    private func makeCleanKeyboardPanel() -> KeyboardCleanSidePanelView {
+        KeyboardCleanSidePanelView(model: model, manager: cleanKeyboardManager)
     }
 
     /// 能耗二级面板：锚定在对应菜单行右侧，再次点击收起
@@ -4944,6 +4988,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inputLockPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
+    /// 清洁我的键盘二级面板：锚定在「清洁我的键盘」行右侧，再次点击收起
+    private func toggleCleanKeyboardSide() {
+        if cleanKeyboardPopover.isShown {
+            cleanKeyboardPopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: cleanKeyboardPopover)
+        guard let anchor = cleanKeyboardAnchor else { return }
+        cleanKeyboardHost.rootView = makeCleanKeyboardPanel()
+        cleanKeyboardHost.view.layoutSubtreeIfNeeded()
+        cleanKeyboardPopover.contentSize = cleanKeyboardHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        cleanKeyboardPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
     /// 关闭除指定面板外的其余二级浮层，保证同一时间只显示一个侧面板
     private func closeOtherSides(except active: NSPopover) {
         if portPopover !== active && portPopover.isShown { portPopover.performClose(nil) }
@@ -4954,6 +5015,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if speedPopover !== active && speedPopover.isShown { speedPopover.performClose(nil) }
         if volumePopover !== active && volumePopover.isShown { volumePopover.performClose(nil) }
         if inputLockPopover !== active && inputLockPopover.isShown { inputLockPopover.performClose(nil) }
+        if cleanKeyboardPopover !== active && cleanKeyboardPopover.isShown { cleanKeyboardPopover.performClose(nil) }
     }
 
     /// 端口占用二级面板：锚定在「端口占用」行右侧，再次点击收起
@@ -4994,6 +5056,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if speedPopover.isShown { speedPopover.performClose(nil) }
         if volumePopover.isShown { volumePopover.performClose(nil) }
         if inputLockPopover.isShown { inputLockPopover.performClose(nil) }
+        if cleanKeyboardPopover.isShown { cleanKeyboardPopover.performClose(nil) }
         if menuPopover.isShown { menuPopover.performClose(nil); return }
 
         // 打开右键面板时强制刷新端口占用与活动榜单（能耗/磁盘/网络），供二级面板展示最新聚合结果
@@ -5009,6 +5072,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         volumeEngine.stop()
         inputLockManager.stop()
+        cleanKeyboardManager.stop()
     }
 
     @objc private func menuOpenDetail() { togglePopover() }

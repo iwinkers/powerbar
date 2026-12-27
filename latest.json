@@ -1,8 +1,8 @@
 {
-  "version": "1.40.133",
-  "build": 200,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885755898558633.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.133/PowerBar-1.40.133.dmg",
-  "notes": "锁定输入法面板适配 macOS 27：权限项按系统版本显示为「无障碍 / 辅助功能」，并新增「在系统设置中授权」按钮，发起授权后直达系统设置对应面板。",
+  "version": "1.40.134",
+  "build": 201,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885756627581993.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.134/PowerBar-1.40.134.dmg",
+  "notes": "右键面板新增「清洁我的键盘」：可开关禁用实体键盘，开启后键盘按键与修饰键被忽略、鼠标触控板不受影响，便于清洁键盘；关闭开关即可恢复。",
   "releasedAt": "2026-12-28"
 }
