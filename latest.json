@@ -1,8 +1,8 @@
 {
-  "version": "1.40.148",
-  "build": 215,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885771809254420.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.148/PowerBar-1.40.148.dmg",
-  "notes": "iOS 设备枚举、system_profiler、ioreg 与更新安装工具等子进程补超时终止并回收进程与管道句柄；减少每轮重复枚举设备；时间格式化器与折线图极值遍历复用优化；测速任务创建改为可选守护，避免异常解包崩溃。",
+  "version": "1.40.149",
+  "build": 216,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885772987105363.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.149/PowerBar-1.40.149.dmg",
+  "notes": "修复锁定输入法 TIS 输入源与列表的 CoreFoundation 引用泄漏；采样统计与折线图极值、坐标遍历合并为单次；清理无绑定的遗留菜单代码；小组件偏好随快照缓存，减少每帧读盘解码。",
   "releasedAt": "2026-12-28"
 }
