@@ -744,7 +744,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onRefreshWidget: { [weak self] in self?.model.refreshWidget() },
             onToggleDevice: { [weak self] id in self?.model.toggleDeviceHidden(id) },
             onSetOrderScheme: { [weak self] raw in self?.model.setWidgetOrderScheme(raw) },
-            onNewFile: { [weak self] kind in self?.menuNewFile(kind) }
+            onNewFile: { [weak self] kind in self?.menuNewFile(kind) },
+            onOpenStore: { [weak self] region in self?.menuOpenStore(region) }
         )
     }
 
@@ -1014,6 +1015,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             url = desktop.appendingPathComponent("\(base) \(index).\(kind.ext)")
         }
         FileManager.default.createFile(atPath: url.path, contents: Data())
+    }
+
+    private func menuOpenStore(_ region: StoreRegion) {
+        guard let url = region.url else { return }
+        AppLogger.shared.update("打开 App Store 地区页面：\(region.label) \(url.absoluteString)")
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func menuSetInterval(_ sender: NSMenuItem) {

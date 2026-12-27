@@ -184,6 +184,25 @@ enum NewFileKind: String, CaseIterable {
     }
 }
 
+/// App Store 地区商店：仅在浏览器打开对应地区页面，不改动本机 Apple ID 商店地区
+enum StoreRegion: String, CaseIterable {
+    case cn, tw
+
+    var label: String {
+        switch self {
+        case .cn: "中国大陆"
+        case .tw: "中国台北"
+        }
+    }
+
+    var url: URL? {
+        switch self {
+        case .cn: URL(string: "https://apps.apple.com/cn/")
+        case .tw: URL(string: "https://apps.apple.com/tw/")
+        }
+    }
+}
+
 /// 右键弹出的自定义玻璃面板：菜条目走 SwiftUI，半透明毛玻璃液态底，操作回调给 AppDelegate
 
 
@@ -241,6 +260,8 @@ struct MenuPanelView: View {
     let onSetOrderScheme: (String) -> Void
     /// 在桌面新建对应类型的空白文件
     let onNewFile: (NewFileKind) -> Void
+    /// 打开对应地区的 App Store 网页
+    let onOpenStore: (StoreRegion) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -430,6 +451,16 @@ struct MenuPanelView: View {
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onDeviceAnchor))
             }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 切换商店：下拉选择地区，在浏览器打开对应 App Store 网页（不改本机商店地区）
+            Menu {
+                ForEach(StoreRegion.allCases, id: \.self) { region in
+                    Button(region.label) { onOpenStore(region) }
+                }
+            } label: { rowLabel("切换商店", systemImage: "globe") }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .buttonStyle(.plain)
             .noFocusEffect()
 

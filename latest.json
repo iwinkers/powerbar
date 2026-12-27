@@ -1,8 +1,8 @@
 {
-  "version": "1.40.138",
-  "build": 205,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885760643868712.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.138/PowerBar-1.40.138.dmg",
-  "notes": "新增本地滚动日志：采集错误、通知触发、更新事件落盘，512KB 轮转，右键面板可打开日志目录；更新器加固：下载失败自动重试 3 次并支持断点续传，安装前备份旧版本，签名校验失败或替换失败自动回滚。",
+  "version": "1.40.139",
+  "build": 206,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885762115902475.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.139/PowerBar-1.40.139.dmg",
+  "notes": "右键面板新增「切换商店」：下拉选择中国大陆、中国台北，在浏览器打开对应地区 App Store 网页（不改动本机 Apple ID 商店地区）。",
   "releasedAt": "2026-12-28"
 }
