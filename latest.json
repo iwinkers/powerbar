@@ -1,8 +1,8 @@
 {
-  "version": "1.40.150",
-  "build": 217,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885774043320425.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.150/PowerBar-1.40.150.dmg",
-  "notes": "磁盘/内存/速率/计数格式化器静态复用，减少面板渲染重复构造；输入法授权状态同值不再重复通知；唤醒双通知加短时间幂等守卫，避免今日电量重复积分；音量进程枚举运行实例局部缓存；移除测速冗余串行锁；设备子进程启动 API 统一；榜单应用图标抽为公共组件。",
+  "version": "1.40.151",
+  "build": 218,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885782498460723.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.151/PowerBar-1.40.151.dmg",
+  "notes": "右键面板小组件组：新增「小组件」小标题；「刷新小组件」补左侧刷新图标，与上行胶囊行对齐。",
   "releasedAt": "2026-12-28"
 }
