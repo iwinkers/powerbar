@@ -487,6 +487,10 @@ struct MenuPanelView: View {
                 .noFocusEffect()
             }
 
+            Text("小组件")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+
             Menu {
                 Menu("设备排序") {
                     ForEach(WidgetOrderScheme.allCases, id: \.rawValue) { scheme in
@@ -520,7 +524,21 @@ struct MenuPanelView: View {
             .buttonStyle(.plain)
             .noFocusEffect()
 
-            Button("刷新小组件") { onRefreshWidget() }
+            Button {
+                onRefreshWidget()
+            } label: {
+                HStack(spacing: 8) {
+                    rowIcon("arrow.clockwise")
+                    Text("刷新小组件")
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
 
             Divider()
 
