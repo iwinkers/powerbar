@@ -1,8 +1,8 @@
 {
-  "version": "1.40.151",
-  "build": 218,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885782498460723.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.151/PowerBar-1.40.151.dmg",
-  "notes": "右键面板小组件组：新增「小组件」小标题；「刷新小组件」补左侧刷新图标，与上行胶囊行对齐。",
+  "version": "1.40.152",
+  "build": 219,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885783131611191.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.152/PowerBar-1.40.152.dmg",
+  "notes": "右键面板按监控 / 工具 / 快捷入口三档小标题分组；接口设备归入监控组。",
   "releasedAt": "2026-12-28"
 }
