@@ -266,7 +266,9 @@ struct MenuPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            // 端口占用（置顶）：点击后在右侧弹出二级端口面板
+            sectionTitle("监控")
+
+            // 端口占用：点击后在右侧弹出二级端口面板
             Button {
                 onShowPorts()
             } label: {
@@ -349,6 +351,29 @@ struct MenuPanelView: View {
             }
             .buttonStyle(.plain)
             .noFocusEffect()
+
+            // 接口设备：点击后在右侧弹出接口与设备二级面板，口径与端口/能耗面板一致
+            Button {
+                onShowDevices()
+            } label: {
+                HStack(spacing: 8) {
+                    rowIcon("cable.connector")
+                    Text("接口设备")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onDeviceAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            sectionTitle("工具")
 
             // 网速测试：点击后在右侧弹出网速测试二级面板，口径与网络活动面板一致
             Button {
@@ -434,26 +459,7 @@ struct MenuPanelView: View {
             .buttonStyle(.plain)
             .noFocusEffect()
 
-            // 接口设备：点击后在右侧弹出接口与设备二级面板，口径与端口/能耗面板一致
-            Button {
-                onShowDevices()
-            } label: {
-                HStack(spacing: 8) {
-                    rowIcon("cable.connector")
-                    Text("接口设备")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                .background(AnchorView(onAppear: onDeviceAnchor))
-            }
-            .buttonStyle(.plain)
-            .noFocusEffect()
+            sectionTitle("快捷入口")
 
             // 切换商店：下拉选择地区，在浏览器打开对应 App Store 网页（不改本机商店地区）
             Menu {
@@ -487,9 +493,7 @@ struct MenuPanelView: View {
                 .noFocusEffect()
             }
 
-            Text("小组件")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+            sectionTitle("小组件")
 
             Menu {
                 Menu("设备排序") {
@@ -579,6 +583,12 @@ struct MenuPanelView: View {
         .padding(16)
         .font(.system(size: 12.5))
         .background(LiquidGlassBackground(strength: model.glassStrength))
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
     }
 
     private func rowIcon(_ name: String) -> some View {
