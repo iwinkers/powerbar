@@ -699,6 +699,8 @@ struct AppIconView: View {
 /// 端口占用右侧二级面板：按应用分组，同应用端口号流式排列、每行右对齐，一行放不下自动换行
 struct PortSidePanelView: View {
     @ObservedObject var model: PowerModel
+    /// 退出指定第三方 App 实例：回传可停止的 PID 集合与应用名，由上层弹确认后终止
+    var onStop: ([Int32], String) -> Void = { _, _ in }
 
     private var rows: [NetPortRow] {
         model.netPorts.sorted { $0.name < $1.name }
@@ -730,6 +732,17 @@ struct PortSidePanelView: View {
                             .lineLimit(1)
                         Spacer(minLength: 8)
                         PortFlow(ports: row.ports)
+                        if row.stoppable {
+                            Button {
+                                onStop(row.appPids, row.name)
+                            } label: {
+                                Image(systemName: "xmark.circle")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("退出 \(row.name)，释放其占用的端口")
+                        }
                     }
                 }
             }

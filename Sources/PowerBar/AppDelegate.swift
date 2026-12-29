@@ -731,7 +731,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func makePortPanel() -> PortSidePanelView {
-        PortSidePanelView(model: model)
+        PortSidePanelView(model: model, onStop: { [weak self] pids, name in
+            self?.stopUserApp(pids: pids, name: name)
+        })
     }
 
     private func makeTopPanel() -> TopAppSidePanelView {
@@ -968,6 +970,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         anchorRect.origin.x = anchorRect.width + 16
         anchorRect.size.width = 0
         portPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+    }
+
+    /// 退出端口占用列表里的第三方 App：二次确认后先请求正常退出，约 1 秒后仍存活则兜底强杀，随后刷新端口列表
+    private func stopUserApp(pids: [Int32], name: String) {
+        guard !pids.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "退出 \(name)？"
+        alert.informativeText = "将结束该 App 占用网络端口的进程，\(name) 会被关闭，未保存的内容可能丢失。"
+        alert.addButton(withTitle: "退出")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        for pid in pids {
+            if let app = NSRunningApplication(processIdentifier: pid) {
+                app.terminate()
+            } else {
+                kill(pid, SIGTERM)
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self else { return }
+            for pid in pids {
+                // 进程仍存活（探测成功，或存在但无权限）时再兜底强杀；已退出则跳过
+                if kill(pid, 0) == 0 || errno == EPERM {
+                    kill(pid, SIGKILL)
+                }
+            }
+            self.model.refreshNetPortsIfNeeded(force: true)
+        }
     }
 
     /// 内联展开/收起后按新内容重算右键面板高度

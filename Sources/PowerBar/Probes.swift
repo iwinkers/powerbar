@@ -1067,12 +1067,21 @@ struct NetPortRow: Identifiable {
     /// icon 为空时回退的 SF Symbol 名称
     let symbol: String?
     let ports: [Int]
+    /// 该行全部监听进程 PID
+    let pids: [Int32]
+    /// 其中可正常退出的第三方 App 运行实例 PID（系统守护、自家进程不在内）
+    let appPids: [Int32]
+
+    /// 是否允许在面板上提供「停用/退出」操作：仅第三方用户态 App 可停止
+    var stoppable: Bool { !appPids.isEmpty }
 
     private struct Resolved {
         let name: String
         let icon: NSImage?
         let symbol: String?
         let port: Int
+        let pid: Int32
+        let isUserApp: Bool
     }
 
     /// 解析后的应用身份：名称、图标、兜底符号；供端口占用与能耗榜单复用
@@ -1093,19 +1102,23 @@ struct NetPortRow: Identifiable {
             let r = resolve(process: it.process, pid: it.pid, ppid: it.ppid,
                             execPath: it.execPath, args: it.args,
                             appByPid: appByPid, proc: proc)
-            resolved.append(Resolved(name: r.name, icon: r.icon, symbol: r.symbol, port: it.port))
+            resolved.append(Resolved(name: r.name, icon: r.icon, symbol: r.symbol, port: it.port,
+                                     pid: Int32(it.pid), isUserApp: isUserAppPid(it.pid, appByPid: appByPid)))
         }
 
         // 按应用聚合：同名同兜底符号归为一组；图标取首个非空
-        var groups: [String: (name: String, icon: NSImage?, symbol: String?, ports: [Int])] = [:]
+        var groups: [String: (name: String, icon: NSImage?, symbol: String?, ports: [Int],
+                              pids: [Int32], appPids: [Int32])] = [:]
         var order: [String] = []
         for r in resolved {
             let key = "\(r.name)|\(r.symbol ?? "")"
             if groups[key] == nil {
-                groups[key] = (r.name, r.icon, r.symbol, [])
+                groups[key] = (r.name, r.icon, r.symbol, [], [], [])
                 order.append(key)
             }
             groups[key]!.ports.append(r.port)
+            groups[key]!.pids.append(r.pid)
+            if r.isUserApp { groups[key]!.appPids.append(r.pid) }
             if groups[key]!.icon == nil, let ic = r.icon {
                 groups[key]!.icon = ic
             }
@@ -1114,8 +1127,18 @@ struct NetPortRow: Identifiable {
         return order.map { key in
             let g = groups[key]!
             return NetPortRow(id: key, name: g.name, icon: g.icon, symbol: g.symbol,
-                              ports: g.ports.sorted())
+                              ports: g.ports.sorted(),
+                              pids: g.pids, appPids: g.appPids)
         }
+    }
+
+    /// 该 PID 是否对应一个可正常退出的第三方用户态 App：有 bundle id、非系统目录、非自家进程
+    private static func isUserAppPid(_ pid: Int, appByPid: [Int32: NSRunningApplication]) -> Bool {
+        guard pid > 0, let app = appByPid[Int32(pid)] else { return false }
+        guard let bid = app.bundleIdentifier, !bid.isEmpty else { return false }
+        if bid == Bundle.main.bundleIdentifier { return false }
+        if isSystemAppPath(app.bundleURL?.path ?? "") { return false }
+        return true
     }
 
     static func resolve(process: String, pid: Int, ppid: Int, execPath: String, args: String,
