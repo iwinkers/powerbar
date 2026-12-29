@@ -1081,7 +1081,8 @@ struct NetPortRow: Identifiable {
         let symbol: String?
         let port: Int
         let pid: Int32
-        let isUserApp: Bool
+        /// 归属的可停止第三方 App 实例 PID 集合（宿主主 App + 包内 helper）；空表示不可停止
+        let stopPids: [Int32]
     }
 
     /// 解析后的应用身份：名称、图标、兜底符号；供端口占用与能耗榜单复用
@@ -1102,8 +1103,10 @@ struct NetPortRow: Identifiable {
             let r = resolve(process: it.process, pid: it.pid, ppid: it.ppid,
                             execPath: it.execPath, args: it.args,
                             appByPid: appByPid, proc: proc)
+            let stop = stopPids(forPid: it.pid, execPath: it.execPath, args: it.args,
+                                proc: proc, appByPid: appByPid)
             resolved.append(Resolved(name: r.name, icon: r.icon, symbol: r.symbol, port: it.port,
-                                     pid: Int32(it.pid), isUserApp: isUserAppPid(it.pid, appByPid: appByPid)))
+                                     pid: Int32(it.pid), stopPids: stop))
         }
 
         // 按应用聚合：同名同兜底符号归为一组；图标取首个非空
@@ -1118,7 +1121,9 @@ struct NetPortRow: Identifiable {
             }
             groups[key]!.ports.append(r.port)
             groups[key]!.pids.append(r.pid)
-            if r.isUserApp { groups[key]!.appPids.append(r.pid) }
+            for sp in r.stopPids where !groups[key]!.appPids.contains(sp) {
+                groups[key]!.appPids.append(sp)
+            }
             if groups[key]!.icon == nil, let ic = r.icon {
                 groups[key]!.icon = ic
             }
@@ -1132,13 +1137,31 @@ struct NetPortRow: Identifiable {
         }
     }
 
-    /// 该 PID 是否对应一个可正常退出的第三方用户态 App：有 bundle id、非系统目录、非自家进程
-    private static func isUserAppPid(_ pid: Int, appByPid: [Int32: NSRunningApplication]) -> Bool {
-        guard pid > 0, let app = appByPid[Int32(pid)] else { return false }
-        guard let bid = app.bundleIdentifier, !bid.isEmpty else { return false }
-        if bid == Bundle.main.bundleIdentifier { return false }
-        if isSystemAppPath(app.bundleURL?.path ?? "") { return false }
-        return true
+    /// 返回可停止该进程归属的第三方 App 实例 PID 集合（宿主主 App + 包内 helper）；系统守护、自家进程返回空
+    private static func stopPids(forPid pid: Int, execPath: String, args: String,
+                                 proc: [Int: NetPortProbe.ProcInfo],
+                                 appByPid: [Int32: NSRunningApplication]) -> [Int32] {
+        guard pid > 0 else { return [] }
+        // 1. 直接命中运行中的 GUI 实例
+        if let app = appByPid[Int32(pid)] {
+            guard let bid = app.bundleIdentifier, !bid.isEmpty else { return [] }
+            if bid == Bundle.main.bundleIdentifier { return [] }
+            if isSystemAppPath(app.bundleURL?.path ?? "") { return [] }
+            return [Int32(pid)]
+        }
+        // 2. 包内 helper / 插件（不在 runningApplications）：从可执行路径/命令行追溯外层归属 .app
+        let text = execPath + " " + args
+        guard let outer = outermostAppBundle(in: text), !isSystemAppPath(outer) else { return [] }
+        if outer == Bundle.main.bundleURL.path { return [] }
+        var result: [Int32] = []
+        for app in appByPid.values {
+            if app.bundleURL?.path == outer {
+                result.append(app.processIdentifier)
+                break
+            }
+        }
+        result.append(Int32(pid))
+        return result
     }
 
     static func resolve(process: String, pid: Int, ppid: Int, execPath: String, args: String,
