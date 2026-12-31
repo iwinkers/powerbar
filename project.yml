@@ -24,8 +24,8 @@ targets:
       properties:
         CFBundleDisplayName: 小电表
         CFBundleName: 小电表
-        CFBundleShortVersionString: "1.40.154"
-        CFBundleVersion: "221"
+        CFBundleShortVersionString: "1.40.155"
+        CFBundleVersion: "222"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"
@@ -45,6 +45,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Entitlements/App.entitlements
         ENABLE_HARDENED_RUNTIME: YES
+        # 不注入 get-task-allow：该调试标志会让重打包的应用被系统视为新应用，通知授权失效
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         SWIFT_OBJC_BRIDGING_HEADER: Sources/PowerBar/PowerBar-Bridging-Header.h
         HEADER_SEARCH_PATHS: Sources/PowerBar
         SWIFT_VERSION: "5.0"
@@ -64,8 +66,8 @@ targets:
       properties:
         CFBundleDisplayName: 设备电量
         CFBundleName: PowerBarWidget
-        CFBundleShortVersionString: "1.40.154"
-        CFBundleVersion: "221"
+        CFBundleShortVersionString: "1.40.155"
+        CFBundleVersion: "222"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -76,4 +78,6 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Entitlements/Widget.entitlements
         ENABLE_HARDENED_RUNTIME: YES
+        # 不注入 get-task-allow：该调试标志会让重打包的应用被系统视为新应用，通知授权失效
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         SWIFT_VERSION: "5.0"

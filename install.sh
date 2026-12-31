@@ -14,8 +14,14 @@ osascript -e 'tell application "小电表" to quit' 2>/dev/null || true
 pkill -9 -f "PowerBar.app/Contents/MacOS/PowerBar" 2>/dev/null || true
 sleep 1
 
-rm -rf "$DST"
-cp -R "$SRC" "$DST"
+# 原地合并覆盖：不要删掉整个 app 目录再拷新的。删包会让系统把该应用的通知/TCC 授权条目
+# 当成孤儿清理，表现为每次升级都要重新授权。rsync --delete 只清理已移除的文件，目录 inode 不变。
+if [ -d "$DST" ]; then
+  rsync -a --delete "$SRC/" "$DST/"
+  chown -R "$(id -u):$(id -g)" "$DST"
+else
+  cp -R "$SRC" "$DST"
+fi
 
 RES="$DST/Contents/Resources"
 
@@ -23,10 +29,17 @@ RES="$DST/Contents/Resources"
 chmod +x "$RES/libimobiledevice/bin/"*
 codesign --sign - --force "$RES/libimobiledevice/lib/"*.dylib 2>/dev/null || true
 
-# 主包重签：纳入新加入的资源，保留原签名与授权
-codesign --force --sign "$DEV_ID" --preserve-metadata=entitlements,identifier,flags "$DST"
+# 主包重签：显式指定 entitlements，绝不继承构建产物里的 com.apple.security.get-task-allow。
+# 该调试标志会让系统把重打包的应用视为“新应用”，通知授权随之失效、每次升级重新弹窗。
+codesign --force --sign "$DEV_ID" --entitlements Entitlements/App.entitlements \
+  --preserve-metadata=identifier,flags,requirements "$DST"
 
 codesign --verify --deep --strict "$DST"
+
+if codesign -d --entitlements - "$DST" 2>/dev/null | grep -q "get-task-allow"; then
+  echo "错误：装机包仍带 com.apple.security.get-task-allow，通知授权会被重置" >&2
+  exit 1
+fi
 
 # 退出旧版小组件扩展与 chronod：覆盖安装后旧 appex/chronod 仍驻留被替换前的旧镜像，
 # 会把组件时间线回退到灰环占位。杀掉后 chronod 由 launchd 自动拉起，并从新包重建扩展会话。

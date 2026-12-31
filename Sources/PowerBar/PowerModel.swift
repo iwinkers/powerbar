@@ -545,9 +545,17 @@ final class PowerModel: ObservableObject {
         return dict
     }
 
-    /// 申请通知授权（首次进入或被系统重置后触发；拒绝则静默跳过）
+    /// 申请通知授权（仅在系统尚未决定时请求；已授权/已拒绝都不再打扰，避免每次升级重复弹窗）
     private func requestNotificationAuthorization() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            AppLogger.shared.info("通知授权状态：\(status.rawValue)（0未决定 2允许 1拒绝）")
+            guard status == .notDetermined else { return }
+            center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+                AppLogger.shared.info("通知授权请求：granted=\(granted) error=\(error?.localizedDescription ?? "-")")
+            }
+        }
     }
 
     /// 充电到 90% 每台设备只提醒一次：达到 90% 且充电中时发一条；标记保留到电量回落至 80% 以下
