@@ -1,8 +1,8 @@
 {
-  "version": "1.40.154",
-  "build": 221,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1885911910218840.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.154/PowerBar-1.40.154.dmg",
-  "notes": "端口占用停用扩展：包内 helper 引擎/插件归属宿主主 App 一并退出，系统守护进程与自家进程仍不提供停用。",
-  "releasedAt": "2026-12-29"
+  "version": "1.40.155",
+  "build": 222,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1886054706648330.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.155/PowerBar-1.40.155.dmg",
+  "notes": "升级不再重置通知授权：构建不再注入调试用 get-task-allow 标志，装机改为原地合并覆盖（不再删包重装），授权只在系统未决定时申请；面板与应用日志中可直接查看当前通知授权状态。",
+  "releasedAt": "2026-12-31"
 }

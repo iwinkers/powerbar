@@ -60,6 +60,13 @@ xcodebuild -project PowerBar.xcodeproj -scheme PowerBar -configuration Release \
 
 产物位于 `build/dd-rel/Build/Products/Release/PowerBar.app`；`install.sh` 负责复制到 `/Applications`、捆绑 libimobiledevice 工具链、重签并注册 LaunchServices。
 
+**签名与装机规范（升级不得重置系统授权）**：
+
+- 构建配置必须保持 `CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO`。否则 Xcode 用本地开发证书签名时会自动注入调试标志 `com.apple.security.get-task-allow`，系统会把重打包后的应用当成新应用，通知等授权随之失效、每次升级重新弹窗。
+- `install.sh` 重签时显式传 `--entitlements Entitlements/App.entitlements`，不要用 `--preserve-metadata=entitlements` 继承构建产物；脚本收尾会校验装机包不得残留 `get-task-allow`。
+- 装机必须**原地合并覆盖**（`rsync -a --delete`），绝不 `rm -rf` 删除整个 app 再拷新的——删包会让系统把该应用的通知 / TCC 授权条目当孤儿清理。
+- 通知授权只在 `authorizationStatus == .notDetermined` 时申请；启动日志会记录当前授权状态（0 未决定 / 1 拒绝 / 2 允许），升级后可直接对照是否被重置。
+
 Info.plist 中 `CFBundleShortVersionString` / `CFBundleVersion` 分别对应短版本号与 build 号。
 
 ### 发版与下载链路
