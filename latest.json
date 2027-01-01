@@ -1,8 +1,8 @@
 {
-  "version": "1.40.155",
-  "build": 222,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1886054706648330.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.155/PowerBar-1.40.155.dmg",
-  "notes": "升级不再重置通知授权：构建不再注入调试用 get-task-allow 标志，装机改为原地合并覆盖（不再删包重装），授权只在系统未决定时申请；面板与应用日志中可直接查看当前通知授权状态。",
-  "releasedAt": "2026-12-31"
+  "version": "1.40.156",
+  "build": 223,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1886151877205018.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.156/PowerBar-1.40.156.dmg",
+  "notes": "更新提示改走系统通知：后台检查发现新版本时用通知提醒（同一版本只提醒一次），点按通知直接下载安装；主动点「检查更新」仍保留确认框，自动更新开启时照旧静默安装。",
+  "releasedAt": "2027-01-01"
 }
