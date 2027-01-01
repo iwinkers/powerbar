@@ -401,6 +401,7 @@ final class VolumeEngine: NSObject, ObservableObject {
     private var started = false
     private var stopped = false
     private var rulesSaveWork: DispatchWorkItem?
+    private var dragBoxes: [String: VolumeDragBox] = [:]
 
     private var defaultUID: String?
     private var defaultRate: Double = 48_000
@@ -465,12 +466,22 @@ final class VolumeEngine: NSObject, ObservableObject {
 
     func volume(for appID: String) -> Float { rules[appID] ?? 1.0 }
 
+    /// 每个应用一个固定的拖动盒子（缓存复用，行视图重绘时状态不丢）。
+    func dragBox(for appID: String) -> VolumeDragBox {
+        if let box = dragBoxes[appID] { return box }
+        let box = VolumeDragBox()
+        dragBoxes[appID] = box
+        return box
+    }
+
     func setVolume(_ volume: Float, for appID: String) {
         let clamped = min(max(volume, 0), 1)
         if clamped >= 1.0 {
             rules[appID] = nil
             scheduleSaveRules()
-            if let tap = taps[appID] { remove(appID, tap, because: "恢复满音量") }
+            // 拖动途中先只记规则：拆 tap 会动 CoreAudio 设备，拖到满刻度再拖回来容易反复拆建。
+            // 松手后的 reconcile 会按 gain>=1 正常收口。
+            if !isDragging, let tap = taps[appID] { remove(appID, tap, because: "恢复满音量") }
             return
         }
         rules[appID] = clamped
@@ -500,9 +511,25 @@ final class VolumeEngine: NSObject, ObservableObject {
 
     // MARK: 主循环
 
+    /// 用户正在拖动音量滑杆：这段时间暂停周期维护，避免每秒的 CoreAudio 查询 / 列表重赋打断拖动
+    private(set) var isDragging = false
+
+    /// 滑杆按下
+    func beginInteraction() {
+        isDragging = true
+    }
+
+    /// 滑杆松开：补一轮维护，把拖动期间攒下的变化一次收口
+    func endInteraction() {
+        guard isDragging else { return }
+        isDragging = false
+        reconcile()
+    }
+
     /// 主线程入口：刷新默认输出设备，随后把进程枚举派到后台队列；枚举结果回到主线程再接管 tap。
     func reconcile() {
         guard #available(macOS 14.2, *) else { return }
+        if isDragging { return }
         refreshDefaultOutput()
         if isEnumerating { enumDirty = true; return }
         isEnumerating = true
@@ -526,7 +553,9 @@ final class VolumeEngine: NSObject, ObservableObject {
         guard #available(macOS 14.2, *) else { return }
         let ids = apps.map(\.id)
         let prevIds = self.apps.map(\.id)
-        let listChanged = ids != prevIds || zip(apps, self.apps).contains { $0.name != $1.name || $0.isPlaying != $1.isPlaying }
+        // isPlaying 每秒都可能翻转，但它不参与 UI 展示；把它算进列表变化会让面板每秒整体重绘、
+        // 把正在拖动的滑杆打断，所以这里只比较 id 与名称。
+        let listChanged = ids != prevIds || zip(apps, self.apps).contains { $0.name != $1.name }
         if listChanged { self.apps = apps }
         guard let defaultUID else {
             for (id, tap) in taps { remove(id, tap, because: "无可用输出设备") }
@@ -719,7 +748,9 @@ final class VolumeEngine: NSObject, ObservableObject {
 // MARK: - 应用音量面板
 
 struct VolumeSidePanelView: View {
-    @ObservedObject var model: PowerModel
+    /// 只取玻璃强度这一个值：这个面板如果整体订阅 PowerModel，
+    /// 主面板每秒刷新指标都会连带重绘整个面板并重建所有滑杆，拖动时明显发卡。
+    let glassStrength: Double
     @ObservedObject var engine: VolumeEngine
 
     var body: some View {
@@ -750,18 +781,33 @@ struct VolumeSidePanelView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(engine.apps) { app in
-                    row(app)
+                    VolumeRowView(engine: engine, drag: engine.dragBox(for: app.id), app: app)
                 }
             }
         }
         .padding(14)
         .frame(width: 330)
-        .background(LiquidGlassBackground(strength: model.glassStrength))
+        .background(LiquidGlassBackground(strength: glassStrength))
     }
+}
 
-    private func row(_ app: AudioApp) -> some View {
-        let vol = engine.volume(for: app.id)
-        return HStack(alignment: .center, spacing: 9) {
+/// 单行的拖动值：独立的小对象，只有这一行订阅它，
+/// 拖动时不会带着整个面板一起重算。
+final class VolumeDragBox: ObservableObject {
+    @Published var value: Float?
+}
+
+/// 单行音量：拖动中的数值放在本行的 drag 盒子里，松手才把拖动标记交回引擎补一轮维护，
+/// 这样滑杆不会被每秒的列表刷新或面板重绘打断。
+private struct VolumeRowView: View {
+    @ObservedObject var engine: VolumeEngine
+    @ObservedObject var drag: VolumeDragBox
+    let app: AudioApp
+
+    private var value: Float { drag.value ?? engine.volume(for: app.id) }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 9) {
             Image(nsImage: app.icon)
                 .resizable()
                 .frame(width: 22, height: 22)
@@ -771,14 +817,25 @@ struct VolumeSidePanelView: View {
                     .font(.system(size: 12, design: .rounded))
                     .lineLimit(1)
                 Slider(
-                    value: Binding(get: { engine.volume(for: app.id) },
-                                    set: { engine.setVolume($0, for: app.id) }),
-                    in: 0...1
+                    value: Binding(get: { value },
+                                   set: { v in
+                                       drag.value = v
+                                       engine.setVolume(v, for: app.id)
+                                   }),
+                    in: 0...1,
+                    onEditingChanged: { editing in
+                        if editing {
+                            engine.beginInteraction()
+                        } else {
+                            drag.value = nil
+                            engine.endInteraction()
+                        }
+                    }
                 )
                 .controlSize(.small)
                 .noFocusEffect()
             }
-            Text("\(Int((vol * 100).rounded()))%")
+            Text("\(Int((value * 100).rounded()))%")
                 .font(.system(size: 11.5, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)

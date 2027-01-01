@@ -778,7 +778,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     private func makeVolumePanel() -> VolumeSidePanelView {
-        VolumeSidePanelView(model: model, engine: volumeEngine)
+        VolumeSidePanelView(glassStrength: model.glassStrength, engine: volumeEngine)
     }
 
     private func makeInputLockPanel() -> InputLockSidePanelView {

@@ -1,8 +1,8 @@
 {
-  "version": "1.40.157",
-  "build": 224,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1886193913295872.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.157/PowerBar-1.40.157.dmg",
-  "notes": "右键面板「工具」组新增分贝仪：用麦克风实时测量环境声压级估算值，带电平条、30 秒走势、峰值与平均、±5 dB 校准偏移，面板打开即监听、收起即停止；首次使用需授权麦克风。",
+  "version": "1.40.158",
+  "build": 225,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1886194508648490.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.158/PowerBar-1.40.158.dmg",
+  "notes": "应用音量滑杆拖动不再发卡：面板不再整体订阅主面板的每秒指标刷新，拖动中的数值改由单行自己持有，拖动期间暂停每秒的音频进程维护与设备查询，松手再补一轮；百分比读数随拖动实时跟随。",
   "releasedAt": "2027-01-01"
 }
