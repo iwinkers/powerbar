@@ -69,6 +69,13 @@ xcodebuild -project PowerBar.xcodeproj -scheme PowerBar -configuration Release \
 - 读麦克风（分贝仪）必须保留 `Entitlements/App.entitlements` 里的 `com.apple.security.device.audio-input`。开启 hardened runtime 后缺这条 entitlement，tccd 会直接拒绝 `kTCCServiceMicrophone` 且**不弹授权框**，日志只会出现 `requires entitlement com.apple.security.device.audio-input but it is missing`；Info.plist 里同时要有 `NSMicrophoneUsageDescription`。
 - 更新提示：后台静默检查发现新版本走**系统通知**（同一版本只提醒一次，点通知即下载安装）；用户主动点「检查更新」仍用确认框，自动更新开启时直接静默安装。
 
+**小组件（appex）注册规范**：
+
+- 覆盖安装换掉 appex 的 `CFBundleVersion` 后，LaunchServices 不会自动重新扫描扩展。chronod 校验时会对不上版本，日志报 `WidgetKit.WidgetArchiver.ValidationError.bundleStubNotSupported ... "Bundle version did not match; LaunchServices DB may need to be rebuilt"` 与 `CHSErrorDomain 1050 timelineReloadFailed`，桌面小组件停在灰环占位。
+- 正确顺序：注销旧副本（构建产物 / 挂载的 DMG 卷内副本）→ 重注册宿主 → **重注册 `Contents/PlugIns/PowerBarWidget.appex`** → 最后才 `kill -9` appex 进程与 `chronod`。顺序反了（先杀后注册）等于白杀，chronod 会带着旧元数据重启。
+- 只 `killall chronod` 不重注册通常无效；两件事都做才能让时间线重新生成（容器 `Data/SystemData/com.apple.chrono/timelines` 下的 `.chrono-timeline` 会刷新出新的 mtime 与体积）。
+- 跨机装机（另一台 Mac 用 DMG 覆盖）不要只 `rsync`，统一跑 `scripts/install-from-dmg.sh <dmg 路径>`，脚本已包含退出旧进程、原地合并覆盖、注销卷内副本、重注册宿主与 appex、重启 appex/chronod、签名校验。
+
 Info.plist 中 `CFBundleShortVersionString` / `CFBundleVersion` 分别对应短版本号与 build 号。
 
 ### 发版与下载链路
@@ -91,7 +98,8 @@ powerbar-github/
 ├── docs/
 │   └── 使用说明.md
 ├── project.yml          # XcodeGen 工程定义
-├── install.sh           # 部署 / 签名 / 注册脚本
+├── install.sh           # 本机构建后的部署 / 签名 / LaunchServices 注册 / 小组件重启脚本
+├── scripts/install-from-dmg.sh  # 跨机用 DMG 覆盖安装（含 appex 注册与 chronod 重启）
 ├── releases/            # 发版安装包（不入库）
 ├── latest.json          # 远端更新清单
 └── README.md

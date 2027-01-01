@@ -41,19 +41,27 @@ if codesign -d --entitlements - "$DST" 2>/dev/null | grep -q "get-task-allow"; t
   exit 1
 fi
 
-# 退出旧版小组件扩展与 chronod：覆盖安装后旧 appex/chronod 仍驻留被替换前的旧镜像，
-# 会把组件时间线回退到灰环占位。杀掉后 chronod 由 launchd 自动拉起，并从新包重建扩展会话。
+# 注销 xcodebuild 自动注册的 build 产物副本，避免在 /Applications 与构建副本之间重复绑定
+"$LSR" -u "$SRC" 2>/dev/null || true
+"$LSR" -u "$SRC/Contents/PlugIns/PowerBarWidget.appex" 2>/dev/null || true
+
+# 宿主与小组件扩展都要重新注册。只注册宿主时，LaunchServices 里 appex 的版本记录仍是旧值，
+# chronod 会报 WidgetArchiver.ValidationError.bundleStubNotSupported
+# （"Bundle version did not match; LaunchServices DB may need to be rebuilt"），
+# 表现为小组件一直停在灰环占位。
+"$LSR" -f -R -trusted "$DST"
+"$LSR" -f -R -trusted "$DST/Contents/PlugIns/PowerBarWidget.appex" 2>/dev/null || true
+
+# 退出旧版小组件扩展与 chronod：这两者缓存的是重注册之前读到的旧 appex 元数据/旧镜像。
+# 必须放在 lsregister 之后重启，chronod 重启后才会按新注册信息重建扩展会话；
+# 顺序反了等于白杀（本机 1.40.158 排查时踩过：先杀后注册，日志仍报 bundle version did not match）。
 for pid in $(pgrep -f "PowerBarWidget.appex/Contents/MacOS" 2>/dev/null); do
   [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null || true
 done
 for pid in $(pgrep -f "ChronoCore.framework/Support/chronod" 2>/dev/null); do
   [ "$pid" != "$$" ] && kill -9 "$pid" 2>/dev/null || true
 done
-
-# 注销 xcodebuild 自动注册的 build 产物副本，避免在 /Applications 与构建副本之间重复绑定
-"$LSR" -u "$SRC" 2>/dev/null || true
-"$LSR" -u "$SRC/Contents/PlugIns/PowerBarWidget.appex" 2>/dev/null || true
-"$LSR" -f -R -trusted "$DST"
+sleep 2
 
 # 部署局域网电量接收服务（mini 端常驻，接收另一台 Mac 推送的电量）
 REMOTE_DIR="$HOME/Library/Application Support/PowerBar"
