@@ -92,6 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private var volumeHost: NSHostingController<VolumeSidePanelView>!
     private var volumeAnchor: NSView?
     private let volumeEngine = VolumeEngine()
+    private var decibelPopover: NSPopover!
+    private var decibelHost: NSHostingController<DecibelSidePanelView>!
+    private var decibelAnchor: NSView?
+    private let decibelMeter = DecibelMeter()
     private var inputLockPopover: NSPopover!
     private var inputLockHost: NSHostingController<InputLockSidePanelView>!
     private var inputLockAnchor: NSView?
@@ -204,6 +208,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         volumePopover.delegate = self
         volumeHost = NSHostingController(rootView: makeVolumePanel())
         volumePopover.contentViewController = volumeHost
+
+        // 分贝仪二级面板：从「分贝仪」行右侧滑出
+        decibelPopover = NSPopover()
+        decibelPopover.behavior = .transient
+        decibelPopover.delegate = self
+        decibelHost = NSHostingController(rootView: makeDecibelPanel())
+        decibelPopover.contentViewController = decibelHost
 
         // 锁定输入法二级面板：从「锁定输入法」行右侧滑出
         inputLockPopover = NSPopover()
@@ -720,6 +731,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             onDeviceAnchor: { [weak self] view in self?.deviceAnchor = view },
             onShowVolume: { [weak self] in self?.toggleVolumeSide() },
             onVolumeAnchor: { [weak self] view in self?.volumeAnchor = view },
+            onShowDecibel: { [weak self] in self?.toggleDecibelSide() },
+            onDecibelAnchor: { [weak self] view in self?.decibelAnchor = view },
             onShowInputLock: { [weak self] in self?.toggleInputLockSide() },
             onInputLockAnchor: { [weak self] view in self?.inputLockAnchor = view },
             onShowCleanKeyboard: { [weak self] in self?.toggleCleanKeyboardSide() },
@@ -758,6 +771,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
     private func makeSpeedPanel() -> SpeedSidePanelView {
         SpeedSidePanelView(model: model, speed: speedManager)
+    }
+
+    private func makeDecibelPanel() -> DecibelSidePanelView {
+        DecibelSidePanelView(model: model, meter: decibelMeter)
     }
 
     private func makeVolumePanel() -> VolumeSidePanelView {
@@ -870,6 +887,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         speedPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
     }
 
+    /// 分贝仪二级面板：锚定在「分贝仪」行右侧，再次点击收起；打开即开始监听，收起即停止
+    private func toggleDecibelSide() {
+        if decibelPopover.isShown {
+            decibelPopover.performClose(nil)
+            return
+        }
+        closeOtherSides(except: decibelPopover)
+        guard let anchor = decibelAnchor else { return }
+        decibelHost.rootView = makeDecibelPanel()
+        decibelHost.view.layoutSubtreeIfNeeded()
+        decibelPopover.contentSize = decibelHost.view.fittingSize
+        var anchorRect = anchor.bounds
+        anchorRect.origin.x = anchorRect.width + 16
+        anchorRect.size.width = 0
+        decibelPopover.show(relativeTo: anchorRect, of: anchor, preferredEdge: .maxX)
+        decibelMeter.start()
+    }
+
     /// 应用音量二级面板：锚定在「应用音量」行右侧，再次点击收起
     private func toggleVolumeSide() {
         if volumePopover.isShown {
@@ -949,6 +984,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         if devicePopover !== active && devicePopover.isShown { devicePopover.performClose(nil) }
         if speedPopover !== active && speedPopover.isShown { speedPopover.performClose(nil) }
         if volumePopover !== active && volumePopover.isShown { volumePopover.performClose(nil) }
+        if decibelPopover !== active && decibelPopover.isShown { decibelPopover.performClose(nil) }
         if inputLockPopover !== active && inputLockPopover.isShown { inputLockPopover.performClose(nil) }
         if cleanKeyboardPopover !== active && cleanKeyboardPopover.isShown { cleanKeyboardPopover.performClose(nil) }
         if settingsPopover !== active && settingsPopover.isShown { settingsPopover.performClose(nil) }
@@ -1054,6 +1090,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             volumeEngine.stop()
         } else if popover === speedPopover {
             speedManager.cancel()
+        } else if popover === decibelPopover {
+            // 面板收起就停掉音频引擎，不让麦克风采集常驻
+            decibelMeter.stop()
         }
     }
 

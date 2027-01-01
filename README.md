@@ -66,6 +66,7 @@ xcodebuild -project PowerBar.xcodeproj -scheme PowerBar -configuration Release \
 - `install.sh` 重签时显式传 `--entitlements Entitlements/App.entitlements`，不要用 `--preserve-metadata=entitlements` 继承构建产物；脚本收尾会校验装机包不得残留 `get-task-allow`。
 - 装机必须**原地合并覆盖**（`rsync -a --delete`），绝不 `rm -rf` 删除整个 app 再拷新的——删包会让系统把该应用的通知 / TCC 授权条目当孤儿清理。
 - 通知授权只在 `authorizationStatus == .notDetermined` 时申请；启动日志会记录当前授权状态（0 未决定 / 1 拒绝 / 2 允许），升级后可直接对照是否被重置。
+- 读麦克风（分贝仪）必须保留 `Entitlements/App.entitlements` 里的 `com.apple.security.device.audio-input`。开启 hardened runtime 后缺这条 entitlement，tccd 会直接拒绝 `kTCCServiceMicrophone` 且**不弹授权框**，日志只会出现 `requires entitlement com.apple.security.device.audio-input but it is missing`；Info.plist 里同时要有 `NSMicrophoneUsageDescription`。
 - 更新提示：后台静默检查发现新版本走**系统通知**（同一版本只提醒一次，点通知即下载安装）；用户主动点「检查更新」仍用确认框，自动更新开启时直接静默安装。
 
 Info.plist 中 `CFBundleShortVersionString` / `CFBundleVersion` 分别对应短版本号与 build 号。

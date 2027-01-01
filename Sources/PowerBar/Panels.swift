@@ -245,6 +245,10 @@ struct MenuPanelView: View {
     let onShowVolume: () -> Void
     /// 注册应用音量锚点视图
     let onVolumeAnchor: (NSView) -> Void
+    /// 点击「分贝仪」：在该行右侧弹出实时分贝仪二级面板
+    let onShowDecibel: () -> Void
+    /// 注册分贝仪锚点视图
+    let onDecibelAnchor: (NSView) -> Void
     /// 点击「锁定输入法」：在该行右侧弹出锁定输入法二级面板
     let onShowInputLock: () -> Void
     /// 注册锁定输入法锚点视图
@@ -413,6 +417,27 @@ struct MenuPanelView: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
                 .background(AnchorView(onAppear: onVolumeAnchor))
+            }
+            .buttonStyle(.plain)
+            .noFocusEffect()
+
+            // 分贝仪：点击后在右侧弹出实时分贝仪二级面板，口径与工具组各面板一致
+            Button {
+                onShowDecibel()
+            } label: {
+                HStack(spacing: 8) {
+                    rowIcon("waveform")
+                    Text("分贝仪")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .background(AnchorView(onAppear: onDecibelAnchor))
             }
             .buttonStyle(.plain)
             .noFocusEffect()
