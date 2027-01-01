@@ -64,7 +64,7 @@ enum BarGroup: String, CaseIterable {
 }
 
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var host: NSHostingController<AnyView>!
@@ -122,6 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         launchDefaults.set(false, forKey: "pbCleanExit")
 
         AppLogger.shared.info("小电表启动 v\(self.appVersion)")
+        // 接收更新通知的点击回调（点通知即下载安装），并在前台也允许横幅展示
+        UNUserNotificationCenter.current().delegate = self
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // 有 autosaveName 系统才会记住 ⌘ 拖动后的位置，否则每次启动都回到默认位置
         statusItem.autosaveName = "PowerBarMain"
@@ -1099,13 +1101,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 if auto {
                     // 开启自动更新：不弹确认框，直接下载安装
                     UpdateInstaller.shared.begin(rel)
+                } else if silent {
+                    // 后台静默检查发现新版本：走系统通知，不再弹模态确认框（每版本只提醒一次）
+                    self.notifyUpdate(rel)
                 } else {
+                    // 用户主动点「检查更新」：保留确认框，交互上下文明确
                     self.promptUpdate(rel)
                 }
             case .failure(let error):
                 if !silent { self.showUpdateFail(error) }
             }
         }
+    }
+
+    /// 后台发现新版本时用系统通知提示：同一版本只提醒一次；点通知即开始下载安装
+    private func notifyUpdate(_ rel: RemoteRelease) {
+        let key = "notifiedUpdateVersion"
+        if UserDefaults.standard.string(forKey: key) == rel.version { return }
+        UserDefaults.standard.set(rel.version, forKey: key)
+        if let data = try? JSONEncoder().encode(rel) {
+            UserDefaults.standard.set(data, forKey: "pendingUpdateRelease")
+        }
+        AppLogger.shared.update("推送新版本通知 v\(rel.version)")
+        let content = UNMutableNotificationContent()
+        content.title = "小电表 v\(rel.version) 可用"
+        let notes = rel.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        content.body = notes.isEmpty
+            ? "点按此通知即可下载并安装更新"
+            : notes + "\n点按此通知即可下载并安装更新"
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: "update-\(rel.version)",
+                                            content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error { AppLogger.shared.error("新版本通知推送失败：\(error)") }
+        }
+    }
+
+    /// 前台也展示通知横幅，避免应用正在运行时更新提示被系统吞掉
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    /// 点击更新通知：直接开始下载安装（等同用户确认）
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.notification.request.identifier.hasPrefix("update-"),
+           let data = UserDefaults.standard.data(forKey: "pendingUpdateRelease"),
+           let rel = try? JSONDecoder().decode(RemoteRelease.self, from: data) {
+            UpdateInstaller.shared.begin(rel)
+        }
+        completionHandler()
     }
 
     private func promptUpdate(_ rel: RemoteRelease) {
