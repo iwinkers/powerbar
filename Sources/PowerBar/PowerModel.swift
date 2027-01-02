@@ -78,11 +78,25 @@ final class PowerModel: ObservableObject {
     var netPortTime: Date?
     private var netPortScanAt: Date?
     private var netPortCollecting = false
+    /// 采集进行中又被要求刷新：结束后补跑一轮，不并发叠加 lsof/ps
+    private var netPortPending = false
+    /// force 的最短间隔：右键连点只复用已有结果，不再每次触发全量扫描
+    private static let forceMinimumGap: TimeInterval = 60
 
     func refreshNetPortsIfNeeded(force: Bool = false) {
-        if !force, let t = netPortScanAt, Date().timeIntervalSince(t) < 300 { return }
-        // 普通调用若正在采集中则跳过；force 可打断上一次未完成的扫描，避免首次扫描卡死导致后续永远不刷新
-        if !force, netPortCollecting { return }
+        let age = netPortScanAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        if !force, age < 300 { return }
+        // force 也只是「提前到 60 秒」而不是无条件重扫：右键面板反复开关时不重复烧 lsof + ps
+        if force, age < Self.forceMinimumGap { return }
+        // 采集进行中一律不并发（force 也一样），只登记需要在结束后补跑
+        if netPortCollecting {
+            netPortPending = true
+            return
+        }
+        startNetPortScan()
+    }
+
+    private func startNetPortScan() {
         netPortScanAt = Date()
         netPortCollecting = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -97,6 +111,10 @@ final class PowerModel: ObservableObject {
                 self.netPortElapsedMs = ms
                 self.netPortTime = Date()
                 self.netPortCollecting = false
+                if self.netPortPending {
+                    self.netPortPending = false
+                    self.startNetPortScan()
+                }
             }
         }
     }
@@ -107,14 +125,26 @@ final class PowerModel: ObservableObject {
     @Published var netApps: [ActivityRow] = []
     private var activityScanAt: Date?
     private var activityCollecting = false
+    /// 采集进行中又被要求刷新：结束后补跑一轮，避免多份 nettop/ps 并行
+    private var activityPending = false
 
     func refreshTopAppsIfNeeded(force: Bool = false) {
         refreshActivityIfNeeded(force: force)
     }
 
     func refreshActivityIfNeeded(force: Bool = false) {
-        if !force, let t = activityScanAt, Date().timeIntervalSince(t) < 300 { return }
-        if !force, activityCollecting { return }
+        let age = activityScanAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        if !force, age < 300 { return }
+        // 同上：force 提前到 60 秒，不无条件重扫（这一轮是 ps + rusage×2 + nettop×2 + 2 秒采样）
+        if force, age < Self.forceMinimumGap { return }
+        if activityCollecting {
+            activityPending = true
+            return
+        }
+        startActivityScan()
+    }
+
+    private func startActivityScan() {
         activityScanAt = Date()
         activityCollecting = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -125,6 +155,10 @@ final class PowerModel: ObservableObject {
                 self.diskApps = disk
                 self.netApps = net
                 self.activityCollecting = false
+                if self.activityPending {
+                    self.activityPending = false
+                    self.startActivityScan()
+                }
             }
         }
     }
@@ -269,6 +303,8 @@ final class PowerModel: ObservableObject {
     private var batteryCollecting = false
     /// 本轮采集开始时间，用于上一轮疑似卡死时强制解除占用，避免永久阻塞后续刷新
     private var batteryCollectingSince: Date?
+    /// 采集进行中排队的完成回调（主线程访问），当前这轮结束后统一回调
+    private var batteryPendingCompletions: [() -> Void] = []
     private var lastSample: Date?
     private let maxSamples = 180
     private let defaults = UserDefaults.standard
@@ -337,8 +373,14 @@ final class PowerModel: ObservableObject {
         restart()
         startScheduler()
         refreshPortsIfNeeded()
-        refreshNetPortsIfNeeded()
-        refreshTopAppsIfNeeded()
+        // 端口占用 / 活动榜单都是重量级扫描（lsof、ps、nettop×2 + 2 秒采样），
+        // 启动瞬间跑会和界面首次绘制、菜单栏首帧抢 CPU，延后 30 秒再采；
+        // 期间用户先开面板会走 force 提前触发，不等延迟。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
+            guard let self else { return }
+            self.refreshNetPortsIfNeeded()
+            self.refreshTopAppsIfNeeded()
+        }
         // 恢复上次快照：App 被系统空闲回收后重新启动，先沿用旧设备，避免离线 Apple 设备被清空
         if let snap = SharedStore.load() { devices = snap.devices }
         refreshDevices()
@@ -461,7 +503,10 @@ final class PowerModel: ObservableObject {
 
     /// 采集设备电量并与旧快照合并：Apple 设备/本机/键鼠触控板耳机本次未采到时，宽限期内保留上次电量，
     /// 超时才置离线（--）；条目保留图标，不再断开即移除。结果写入本地快照备份。
-    func refreshDevices() {
+    /// - Parameter completion: 本轮采集（含合并、写盘、小组件刷新判定）完成后在主线程回调。
+    ///   若采集正在进行，回调排队等当前这轮结束，不会被丢掉——「刷新小组件」据此避免刷到旧快照。
+    func refreshDevices(completion: (() -> Void)? = nil) {
+        if let completion { batteryPendingCompletions.append(completion) }
         // 上一轮采集超过 90 秒未返回（蓝牙/子进程瞬断卡死），强制解除占用，避免后续轮次一直被跳过
         if batteryCollecting,
            let since = batteryCollectingSince,
@@ -480,7 +525,8 @@ final class PowerModel: ObservableObject {
             let retainable: Set<BatteryDevice.Kind> = [.phone, .pad, .watch, .mac, .keyboard, .mouse, .trackpad, .headset]
             // 本轮条目在但电量为 nil（典型：手表经 iPhone 转发，该轮会话没返回电池字段），
             // 宽限期内沿用上次读到的电量与时间戳，避免一次瞬断就把环上电量刷成 --。
-            let previousByID = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+            // 用 uniquing 而不是 uniqueKeysWithValues：采集器兜底 id 撞车时后者会直接 trap 崩溃
+            let previousByID = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
             let freshKept: [BatteryDevice] = fresh.map { entry in
                 guard entry.level == nil,
                       let prev = previousByID[entry.id],
@@ -492,7 +538,7 @@ final class PowerModel: ObservableObject {
                 kept.isCharging = prev.isCharging
                 return kept
             }
-            let byID = Dictionary(uniqueKeysWithValues: freshKept.map { ($0.id, $0) })
+            let byID = Dictionary(freshKept.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
             var merged: [BatteryDevice] = freshKept
             for prev in previous {
                 guard byID[prev.id] == nil else { continue }
@@ -516,7 +562,9 @@ final class PowerModel: ObservableObject {
                 if merged.isEmpty && !previous.isEmpty {
                     AppLogger.shared.warn("本轮未采集到任何设备电量（上一轮 \(previous.count) 台）")
                 }
-                SharedStore.save(BatterySnapshot(devices: merged, updatedAt: Date()))
+                // 快照要写容器 + 本地备份共 3 份原子写，挪出主线程
+                let snapshot = BatterySnapshot(devices: merged, updatedAt: Date())
+                DispatchQueue.global(qos: .utility).async { SharedStore.save(snapshot) }
                 if self.chargeNotifyEnabled {
                     self.evaluateChargeNotifications(merged)
                 }
@@ -532,6 +580,9 @@ final class PowerModel: ObservableObject {
                 }
                 self.batteryCollecting = false
                 self.batteryCollectingSince = nil
+                let waiters = self.batteryPendingCompletions
+                self.batteryPendingCompletions = []
+                for waiter in waiters { waiter() }
             }
         }
     }
@@ -758,11 +809,12 @@ final class PowerModel: ObservableObject {
         persistWidgetPrefs()
     }
 
-    /// 右键菜单「刷新小组件」：立即重采电量，再刷新小组件时间线
+    /// 右键菜单「刷新小组件」：重采电量 → 等这一轮采集写盘完成 → 再刷新小组件时间线。
+    /// 之前固定 +1 秒 reload，采集慢（有 iPhone 时一轮十几秒）或正在采集时会刷到旧快照。
     func refreshWidget() {
-        refreshDevices()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        refreshDevices { [weak self] in
             WidgetCenter.shared.reloadTimelines(ofKind: "PowerBarBatteryWidget")
+            self?.objectWillChange.send()
         }
     }
 
@@ -832,7 +884,10 @@ final class PowerModel: ObservableObject {
         energyDayStamp = todayKey
         if let last = lastSample {
             let dt = now.timeIntervalSince(last)
-            if dt > 0, dt < 30 { todayWh += reading.value * dt / 3600.0 }
+            // 上限按采样间隔自适应：间隔被设成 30/60 秒时，旧写死的 dt < 30 会把整段丢掉，
+            // 导致今日/本月用电永远不累计（refreshInterval 仍可从 defaults 读到旧值）
+            let maxGap = Swift.max(interval * 2.5, 30)
+            if dt > 0, dt <= maxGap { todayWh += reading.value * dt / 3600.0 }
         }
         lastSample = now
         // 写盘节流：攒够 6 次采样（约 1 分钟）落盘一次；退出/休眠由 flushEnergyNow 兜底

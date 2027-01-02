@@ -442,7 +442,9 @@ final class VolumeEngine: NSObject, ObservableObject {
                 listeners.append(l)
             }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        // 兜底轮询放到 3 秒：进程列表变化、默认输出变化都已有监听即时 reconcile，
+        // 这里只负责兜漏（系统偶发不派发属性通知），1 秒一轮等于每秒白枚举一次 CoreAudio
+        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             self?.reconcile()
         }
         reconcile()
@@ -556,14 +558,21 @@ final class VolumeEngine: NSObject, ObservableObject {
         // isPlaying 每秒都可能翻转，但它不参与 UI 展示；把它算进列表变化会让面板每秒整体重绘、
         // 把正在拖动的滑杆打断，所以这里只比较 id 与名称。
         let listChanged = ids != prevIds || zip(apps, self.apps).contains { $0.name != $1.name }
-        if listChanged { self.apps = apps }
+        if listChanged {
+            self.apps = apps
+            // 应用退出后它的拖动盒子不再需要，随列表变化一起回收，避免面板长期开着越攒越多
+            let alive = Set(ids)
+            if dragBoxes.count > alive.count {
+                dragBoxes = dragBoxes.filter { alive.contains($0.key) }
+            }
+        }
         guard let defaultUID else {
             for (id, tap) in taps { remove(id, tap, because: "无可用输出设备") }
             return
         }
 
         let now = Date()
-        let present = Dictionary(uniqueKeysWithValues: apps.map { ($0.id, $0) })
+        let present = Dictionary(apps.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
 
         // 已消失的应用：进程已退则拆除；进程还在但列表瞬时缺失给宽限。
         for (id, tap) in taps where present[id] == nil {

@@ -150,7 +150,8 @@ final class KeyboardCleanManager: NSObject, ObservableObject {
 // MARK: - 二级面板视图
 
 struct KeyboardCleanSidePanelView: View {
-    @ObservedObject var model: PowerModel
+    /// 只取玻璃强度，不订阅 PowerModel：面板不随功耗每秒刷新重绘
+    let glassStrength: Double
     @ObservedObject var manager: KeyboardCleanManager
 
     private var remainingText: String {
@@ -195,6 +196,6 @@ struct KeyboardCleanSidePanelView: View {
         }
         .padding(14)
         .frame(width: 330)
-        .background(LiquidGlassBackground(strength: model.glassStrength))
+        .background(LiquidGlassBackground(strength: glassStrength))
     }
 }

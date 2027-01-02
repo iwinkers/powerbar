@@ -88,6 +88,9 @@ final class InputLockManager: NSObject, ObservableObject {
             timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
                 self?.poll()
             }
+            // 挂到 common mode：右键面板 / 菜单 / 滑杆拖动等事件追踪期间定时器也照常推进，
+            // 否则切输入法后要等菜单收起才纠正（功耗调度器已这么做，这里原先漏了）
+            if let timer { RunLoop.main.add(timer, forMode: .common) }
             poll()
         } else if !shouldRun, timer != nil {
             timer?.invalidate()
@@ -185,7 +188,8 @@ final class InputLockManager: NSObject, ObservableObject {
 // MARK: - 二级面板视图
 
 struct InputLockSidePanelView: View {
-    @ObservedObject var model: PowerModel
+    /// 只取玻璃强度，不订阅 PowerModel：面板不随功耗每秒刷新重绘
+    let glassStrength: Double
     @ObservedObject var manager: InputLockManager
 
     var body: some View {
@@ -250,7 +254,7 @@ struct InputLockSidePanelView: View {
         }
         .padding(14)
         .frame(width: 330)
-        .background(LiquidGlassBackground(strength: model.glassStrength))
+        .background(LiquidGlassBackground(strength: glassStrength))
     }
 
     private var selectedName: String {

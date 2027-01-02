@@ -248,6 +248,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             self?.updateStatusTitle()
         }
 
+        // 先核对上一轮安装是否真的生效（清掉“跳过此版本”的错误记录），再静默检查更新
+        resolvePendingInstall()
         // 启动后静默检查更新；用户手动从菜单触发时才提示“已是最新”
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             self?.checkUpdate(silent: true)
@@ -770,11 +772,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     private func makeSpeedPanel() -> SpeedSidePanelView {
-        SpeedSidePanelView(model: model, speed: speedManager)
+        SpeedSidePanelView(glassStrength: model.glassStrength, speed: speedManager)
     }
 
     private func makeDecibelPanel() -> DecibelSidePanelView {
-        DecibelSidePanelView(model: model, meter: decibelMeter)
+        DecibelSidePanelView(glassStrength: model.glassStrength, meter: decibelMeter)
     }
 
     private func makeVolumePanel() -> VolumeSidePanelView {
@@ -782,11 +784,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     private func makeInputLockPanel() -> InputLockSidePanelView {
-        InputLockSidePanelView(model: model, manager: inputLockManager)
+        InputLockSidePanelView(glassStrength: model.glassStrength, manager: inputLockManager)
     }
 
     private func makeCleanKeyboardPanel() -> KeyboardCleanSidePanelView {
-        KeyboardCleanSidePanelView(model: model, manager: cleanKeyboardManager)
+        KeyboardCleanSidePanelView(glassStrength: model.glassStrength, manager: cleanKeyboardManager)
     }
 
     private func makeSettingsPanel() -> SettingsSidePanelView {
@@ -1181,6 +1183,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
+    }
+
+    /// 核对上次「正在安装」的版本是否真的装上了。
+    /// 安装脚本中途失败（exit 1/2/3 回滚）时用户仍停在旧版，此时必须清掉该版本的跳过记录，
+    /// 否则后台静默检查会把这个版本永久拉黑，用户再也收不到更新提示。
+    private func resolvePendingInstall() {
+        let pendingKey = "pendingInstallVersion"
+        guard let pending = UserDefaults.standard.string(forKey: pendingKey), !pending.isEmpty else { return }
+        UserDefaults.standard.removeObject(forKey: pendingKey)
+        UserDefaults.standard.removeObject(forKey: "skippedUpdateVersion")
+        UserDefaults.standard.removeObject(forKey: "notifiedUpdateVersion")
+        if pending == appVersion {
+            AppLogger.shared.update("更新已生效：v\(pending)")
+            return
+        }
+        AppLogger.shared.error("更新未完成：目标 v\(pending)，当前仍为 v\(appVersion)")
+        UserDefaults.standard.removeObject(forKey: "pendingUpdateRelease")
+        let content = UNMutableNotificationContent()
+        content.title = "小电表更新未完成"
+        content.body = "安装 v\(pending) 时被中断，当前仍是 v\(appVersion)。请在菜单里点「检查更新」重试。"
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: "update-failed-\(pending)",
+                                            content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error { AppLogger.shared.error("更新失败提示推送失败：\(error)") }
+        }
     }
 
     /// 点击更新通知：直接开始下载安装（等同用户确认）

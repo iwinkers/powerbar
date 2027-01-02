@@ -19,7 +19,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.40.145</string>
+	<string>1.40.159</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -32,7 +32,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>212</string>
+	<string>226</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -45,5 +45,7 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>少年先生</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>用于分贝仪读取麦克风输入，估算当前环境声压级。</string>
 </dict>
 </plist>

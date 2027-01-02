@@ -24,9 +24,10 @@ final class DecibelMeter: ObservableObject {
     }
 
     private let engine = AVAudioEngine()
-    private let queue = DispatchQueue(label: "com.shaonian.powerbar.decibel", qos: .utility)
+    /// 音频线程（consume）与主线程（begin/resetStats）共享统计量，读写都走这把锁
+    private let stateLock = NSLock()
 
-    // 音频线程共享状态，全部在 queue 上读写
+    // 音频线程共享状态，全部在 stateLock 保护下读写
     private var smoothedRaw: Double = 0
     private var peakRaw: Double = 0
     private var energySum: Double = 0      // 线性能量累加，用于平均
@@ -86,11 +87,13 @@ final class DecibelMeter: ObservableObject {
 
     /// 重置峰值与平均（不打断采集）
     func resetStats() {
-        queue.sync {
-            peakRaw = 0
-            energySum = 0
-            blockCount = 0
-        }
+        // 音频线程 consume() 也在写这几个量，必须用同一把锁互斥；
+        // 原来用 queue.sync 只挡住了调用方自己，挡不住音频线程，会读到半更新值
+        stateLock.lock()
+        peakRaw = 0
+        energySum = 0
+        blockCount = 0
+        stateLock.unlock()
         peak = 0
         average = 0
         history.removeAll(keepingCapacity: true)
@@ -107,14 +110,17 @@ final class DecibelMeter: ObservableObject {
             return
         }
 
+        // 先摘旧 tap 再清计数：否则旧 tap 还在回调时清零会被覆盖回旧值
+        input.removeTap(onBus: 0)
+        stateLock.lock()
         smoothedRaw = 0
         peakRaw = 0
         energySum = 0
         blockCount = 0
         lastSampleAt = .distantPast
         publishTick = 0
+        stateLock.unlock()
 
-        input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
             self?.consume(buffer)
         }
@@ -144,6 +150,7 @@ final class DecibelMeter: ObservableObject {
         let dbfs = 20 * log10(Double(max(rms, Self.rmsFloor)))
         let spl = max(Self.minSpl, dbfs + offset)
 
+        stateLock.lock()
         smoothedRaw = spl > smoothedRaw
             ? smoothedRaw * 0.4 + spl * 0.6
             : smoothedRaw * 0.85 + spl * 0.15
@@ -152,8 +159,8 @@ final class DecibelMeter: ObservableObject {
         blockCount += 1
 
         let now = Date()
-        guard now.timeIntervalSince(lastSampleAt) >= 0.2 else { return }
-        lastSampleAt = now
+        let shouldPublish = now.timeIntervalSince(lastSampleAt) >= 0.2
+        if shouldPublish { lastSampleAt = now }
 
         let levelNow = smoothedRaw
         let peakNow = peakRaw
@@ -162,6 +169,9 @@ final class DecibelMeter: ObservableObject {
             : 0
         publishTick += 1
         let appendPoint = publishTick % 3 == 0
+        stateLock.unlock()
+
+        guard shouldPublish else { return }
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -180,7 +190,8 @@ final class DecibelMeter: ObservableObject {
 
 /// 分贝仪二级面板：大数字 + 电平条 + 走势 + 峰值/平均 + 校准
 struct DecibelSidePanelView: View {
-    @ObservedObject var model: PowerModel
+    /// 只取玻璃强度，不订阅 PowerModel：面板不随功耗每秒刷新重绘
+    let glassStrength: Double
     @ObservedObject var meter: DecibelMeter
     @Environment(\.colorScheme) private var scheme
 
@@ -224,7 +235,7 @@ struct DecibelSidePanelView: View {
         }
         .padding(14)
         .frame(width: 330)
-        .background(LiquidGlassBackground(strength: model.glassStrength))
+        .background(LiquidGlassBackground(strength: glassStrength))
     }
 
     // MARK: - 区块

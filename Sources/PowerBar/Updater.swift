@@ -450,7 +450,11 @@ final class UpdateInstaller: NSObject, URLSessionDownloadDelegate {
             return
         }
 
-        UserDefaults.standard.set(rel.version, forKey: "skippedUpdateVersion")
+        // 只记录“正在装哪个版本”，不再写成“已跳过”：脚本可能失败（exit 1/2/3）停在旧版，
+        // 一旦写成 skippedUpdateVersion，后台静默检查会把新版本永久拉黑。
+        // 启动时 resolvePendingInstall() 按实际版本号核对：升上去了清标记，没升上去清跳过记录并提示重试。
+        UserDefaults.standard.set(rel.version, forKey: "pendingInstallVersion")
+        UserDefaults.standard.removeObject(forKey: "skippedUpdateVersion")
         // 让脚本接手：退出当前进程
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             NSApp.terminate(nil)

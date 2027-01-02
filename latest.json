@@ -1,8 +1,8 @@
 {
-  "version": "1.40.158",
-  "build": 225,
-  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1886194508648490.dmg",
-  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.158/PowerBar-1.40.158.dmg",
-  "notes": "应用音量滑杆拖动不再发卡：面板不再整体订阅主面板的每秒指标刷新，拖动中的数值改由单行自己持有，拖动期间暂停每秒的音频进程维护与设备查询，松手再补一轮；百分比读数随拖动实时跟随。",
-  "releasedAt": "2027-01-01"
+  "version": "1.40.159",
+  "build": 226,
+  "dmg": "https://4kqhmdv8xdwku.doubao.link/spark/app/app_17kzgqj9j7k/runtime/api/v1/storage/object/bucket_aadlebogneqes/1886233631400153.dmg",
+  "github": "https://github.com/iwinkers/powerbar/releases/download/v1.40.159/PowerBar-1.40.159.dmg",
+  "notes": "更新与被测设备两台机器全面减负：① 轻点「刷新小组件」不再刷成旧数据，等一轮采集完成后才重排时间线；② 更新装失败不再被悄悄跳过，下次启动会提示「更新未完成」并允许重新下载；③ 电量统计不再因为两次采样间隔稍超时就把那段电量丢掉；④ 后台采集不再互相打断：端口扫描与活动扫描排队补跑，最短间隔提到 60 秒，开机后两轮重扫延后到 30 秒；⑤ 离线 iPhone 每轮最多白等不再是 22 秒，只每 5 分钟探一次；⑥ 快照写盘与网络/睡眠探针移出主线程，菜单栏刷新更顺；⑦ 分贝仪统计加锁，重置与采集不再抢数据；键盘清理的输入法轮询改常驻模式，切到别的窗口也照样自动退出；⑧ 日志改常驻句柄，不再每条日志开关文件。",
+  "releasedAt": "2027-01-02"
 }

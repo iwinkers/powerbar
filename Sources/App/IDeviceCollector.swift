@@ -18,8 +18,12 @@ enum IDeviceCollector {
     private static let defaultsUDIDsKey = "powerbar.knownIDeviceUDIDs"
     /// 各 UDID 连续离线轮次计数（UDID → 未读到次数），超过阈值即从缓存剔除，避免长期离线设备拖慢每轮串行采集
     private static let defaultsStreakKey = "powerbar.iDeviceMissStreak"
-    /// 连续多少轮未读到即剔除该缓存 UDID（每轮 120s，8 轮约 16 分钟宽限）
-    private static let missLimit = 8
+    /// 连续多少轮未读到即剔除该缓存 UDID（每轮 120s，3 轮约 6 分钟宽限）
+    private static let missLimit = 3
+    /// 离线缓存的 UDID 不必每轮都探：comptest 6s + ideviceinfo 8s×2 串行下来，一个已拔线的设备
+    /// 能把整轮采集拖到二十多秒。非实时枚举到的设备改成「最多每 5 分钟探一次」
+    private static let staleProbeGap: TimeInterval = 300
+    private static var lastStaleProbeAt: Date = .distantPast
 
     private static let logURL: URL = {
         let dir = NSHomeDirectory() + "/Library/Application Support/PowerBar"
@@ -40,15 +44,23 @@ enum IDeviceCollector {
         let live = enumerateUDIDs(flag: "-n") + enumerateUDIDs(flag: "-l")
         let persisted = Set(UserDefaults.standard.stringArray(forKey: defaultsUDIDsKey) ?? [])
         let streak = UserDefaults.standard.dictionary(forKey: defaultsStreakKey) as? [String: Int] ?? [:]
-        let candidates = Set(live).union(persisted)
+        let liveSet = Set(live)
+        // 实时枚举到的设备每轮必探；只在缓存里的（已拔线/离开 Wi-Fi）按 5 分钟节流探一次
+        let stale = persisted.subtracting(liveSet)
+        let now = Date()
+        let probeStale = now.timeIntervalSince(lastStaleProbeAt) >= staleProbeGap
+        if probeStale, !stale.isEmpty { lastStaleProbeAt = now }
+        let candidates = liveSet.union(probeStale ? stale : [])
 
         var result: [BatteryDevice] = []
         var seen: Set<String> = []
-        var enumerated = Set(live)
+        var enumerated = liveSet
 
         for udid in candidates {
-            // 连接预热：让设备挂到 usbmuxd；同时拿到配对 Watch 的输出
-            let connectOut = run(path: "\(binDir)/comptest", arguments: [udid], timeout: 6)
+            let isLive = liveSet.contains(udid)
+            // 连接预热：让设备挂到 usbmuxd；同时拿到配对 Watch 的输出。
+            // 只对实时枚举到的设备做：离线缓存设备没有会话可建，只会白等 6 秒超时
+            let connectOut = isLive ? run(path: "\(binDir)/comptest", arguments: [udid], timeout: 6) : nil
 
             if let device = readDevice(udid: udid, binDir: binDir, enumerated: enumerated) {
                 result.append(device)
@@ -68,14 +80,22 @@ enum IDeviceCollector {
             if seen.contains(udid) {
                 nextPersisted.append(udid)
                 nextStreak[udid] = 0
+                continue
+            }
+            // 这一轮到底探没探它：实时枚举到的每轮都探；离线缓存只在节流窗口到点那一轮探。
+            // 没探的轮次不该算 miss，否则节流反而会更快把还能回来的设备剔掉。
+            let probed = liveSet.contains(udid) || probeStale
+            guard probed else {
+                nextPersisted.append(udid)
+                nextStreak[udid] = streak[udid] ?? 0
+                continue
+            }
+            let s = (streak[udid] ?? 0) + 1
+            if s < missLimit {
+                nextPersisted.append(udid)
+                nextStreak[udid] = s
             } else {
-                let s = (streak[udid] ?? 0) + 1
-                if s < missLimit {
-                    nextPersisted.append(udid)
-                    nextStreak[udid] = s
-                } else {
-                    log("collect: 连续 \(missLimit) 轮离线，剔除缓存 UDID \(udid.prefix(8))")
-                }
+                log("collect: 连续 \(missLimit) 轮离线，剔除缓存 UDID \(udid.prefix(8))")
             }
         }
         for udid in live where !seen.contains(udid) && !nextPersisted.contains(udid) {

@@ -303,7 +303,8 @@ final class SpeedTestManager: NSObject, ObservableObject, URLSessionDataDelegate
 
 /// 网速测试二级面板：下载 / 上传 / 延迟三行 + 开始/取消按钮，口径与其他侧面板一致
 struct SpeedSidePanelView: View {
-    @ObservedObject var model: PowerModel
+    /// 只取玻璃强度，不订阅 PowerModel：面板不随功耗每秒刷新重绘
+    let glassStrength: Double
     @ObservedObject var speed: SpeedTestManager
     @Environment(\.colorScheme) private var scheme
 
@@ -355,7 +356,7 @@ struct SpeedSidePanelView: View {
         }
         .padding(14)
         .frame(width: 330)
-        .background(LiquidGlassBackground(strength: model.glassStrength))
+        .background(LiquidGlassBackground(strength: glassStrength))
     }
 
     private func speedRow(icon: String, label: String, value: String, active: Bool) -> some View {
